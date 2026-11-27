@@ -1,0 +1,62 @@
+import type { ReactNode } from "react";
+
+export type ModuleIconName =
+  | "dashboard"
+  | "finance"
+  | "orders"
+  | "schedule"
+  | "inventory";
+
+const iconShapes: Record<ModuleIconName, ReactNode> = {
+  dashboard: (
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="5" rx="1" />
+      <rect x="14" y="12" width="7" height="9" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+    </>
+  ),
+  finance: (
+    <>
+      <rect x="3" y="5" width="18" height="15" rx="2" />
+      <path d="M3 9h18M16 15h2" />
+      <path d="M7 5V3h10v2" />
+    </>
+  ),
+  orders: (
+    <>
+      <path d="M8 5h13M8 12h13M8 19h13" />
+      <path d="m3 5 1 1 2-2M3 12l1 1 2-2M3 19l1 1 2-2" />
+    </>
+  ),
+  schedule: (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 17h6" />
+    </>
+  ),
+  inventory: (
+    <>
+      <path d="m12 3 9 5-9 5-9-5 9-5Z" />
+      <path d="m3 12 9 5 9-5M3 16l9 5 9-5M12 13v8" />
+    </>
+  ),
+};
+
+export function ModuleIcon({ name }: { name: ModuleIconName }) {
+  return (
+    <svg
+      className="module-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {iconShapes[name]}
+    </svg>
+  );
+}
