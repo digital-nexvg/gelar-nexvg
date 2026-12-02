@@ -17,7 +17,7 @@ A NEXVG contará com um ambiente administrativo central para gerenciar empresas,
 - Melhorar a gestão de funcionários e equipes.
 - Fornecer informações para tomada de decisões.
 
-## Tecnologias previstas
+## Tecnologias
 
 ### Frontend
 
@@ -25,20 +25,21 @@ A NEXVG contará com um ambiente administrativo central para gerenciar empresas,
 - Vite
 - TypeScript
 - React Router
-- Hospedagem prevista: Vercel
 
-### Backend e dados (etapas futuras)
+### Backend local
 
 - Node.js e Express
-- Prisma ORM
-- PostgreSQL
-- Hospedagem prevista: Railway
-- Cloudflare
+- TypeScript
+- Autenticação independente para administrador e empresas
+- Senhas protegidas com bcrypt
+- Tokens de sessão em cookies HttpOnly
+- Persistência temporária em arquivo JSON local
 
 ### Ferramentas
 
 - Git e GitHub
 - Visual Studio Code
+- npm
 
 ## Módulos planejados
 
@@ -53,25 +54,54 @@ A NEXVG contará com um ambiente administrativo central para gerenciar empresas,
 9. Relatórios e indicadores
 10. Administração da plataforma NEXVG
 
-## Segurança e isolamento
-
-Os seguintes pontos são requisitos de arquitetura para etapas futuras; não representam funcionalidades implementadas nesta estrutura inicial de frontend:
-
-- Empresas não devem acessar dados umas das outras.
-- A autenticação deverá ser validada pelo backend.
-- O contexto da empresa deverá ser identificado no servidor.
-- As permissões deverão ser verificadas em cada operação.
-- As credenciais dos bancos deverão ser protegidas.
-- As senhas deverão ser armazenadas utilizando hash seguro.
-- Deverão ser implementados backups e testes de isolamento.
-
 ## Estrutura atual
 
-O diretório `frontend` contém somente a estrutura inicial de navegação, layouts separados para acesso, administração NEXVG e área da empresa, além dos estilos-base responsivos. As telas internas e integrações não fazem parte desta etapa.
+O diretório `frontend` contém as telas de entrada, a área administrativa e os módulos do portal da empresa. O menu **Cadastros** reúne formulários demonstrativos para clientes, lançamentos financeiros, ordens de serviço, agendamentos e estoque; esses dados operacionais ainda não são persistidos.
 
-## Executar o frontend
+O diretório `backend` contém a API local de autenticação e administração de empresas. O arquivo JSON é uma persistência temporária para desenvolvimento: não é apropriado para produção, execução com múltiplos processos ou hospedagem. PostgreSQL, Prisma e hospedagem não estão configurados nesta etapa.
 
-Requisitos: Node.js e npm.
+### API disponível (`/api/v1`)
+
+- **Administrador:** login, renovação e encerramento de sessão; consulta da sessão; listagem e cadastro de empresas; consulta de usuários; criação de acessos adicionais; bloqueio e desbloqueio de empresas/usuários; redefinição de senha provisória.
+- **Cliente:** login, renovação e encerramento de sessão; consulta da sessão e do perfil; troca obrigatória da senha provisória no primeiro acesso.
+
+As rotas empresariais usam a empresa vinculada à sessão validada no backend. Os módulos financeiros e operacionais ainda não possuem endpoints de persistência.
+
+## Executar localmente
+
+Requisitos: Node.js e npm. Execute frontend e backend em terminais separados.
+
+### Backend
+
+```powershell
+cd backend
+npm install
+Copy-Item .env.example .env
+```
+
+Edite `backend/.env` e substitua `JWT_SECRET` por um segredo aleatório com pelo menos 32 caracteres. No PowerShell, pode gerar um com:
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+```
+
+Crie o primeiro administrador. Por padrão, o comando gera uma senha aleatória e a mostra uma única vez no terminal:
+
+```powershell
+npm run bootstrap:admin -- admin admin@nexvg.local
+```
+
+Se quiser definir a senha inicial, informe-a temporariamente pela variável `ADMIN_INITIAL_PASSWORD` antes de executar o mesmo comando. O bootstrap não a imprime nem a salva em texto puro; ela é removida do ambiente do processo após a leitura. O limite é 72 bytes.
+
+Inicie a API:
+
+```powershell
+npm run dev
+```
+
+O backend usa `backend/data/dev-store.json` por padrão. O arquivo é ignorado pelo Git e deve ser tratado como dado local sensível.
+
+### Frontend
 
 ```powershell
 cd frontend
@@ -79,15 +109,24 @@ npm install
 npm run dev
 ```
 
-Para validar a compilação:
+O proxy de desenvolvimento encaminha `/api` do Vite para `http://127.0.0.1:3001`.
+
+### Verificações
 
 ```powershell
+# Em backend/
+npm test
+npm run build
+
+# Em frontend/
 npm run build
 ```
 
 ## Status do projeto
 
-Fase atual: estrutura inicial do frontend para validação. O desenvolvimento das telas internas aguardará a validação desta etapa.
+Fase atual: autenticação e gestão de empresas funcionais localmente; módulos operacionais do portal ainda demonstrativos. As rotas administrativas e empresariais são separadas, e a empresa do cliente é obtida da sessão validada no backend. O administrador pode cadastrar empresas e acessos, consultar usuários e bloquear ou desbloquear empresas. No primeiro acesso, o cliente deve trocar a senha provisória.
+
+O PostgreSQL/Prisma, recuperação de senha, funções operacionais persistentes, hospedagem e configuração de produção permanecem fora do escopo atual. Não use esta persistência JSON para dados reais de produção.
 
 ---
 

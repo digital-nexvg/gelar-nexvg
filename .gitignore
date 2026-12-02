@@ -10,6 +10,13 @@
 !.env.example
 !.env.*.example
 
+# Local backend JSON database
+backend/data/*.json
+backend/data/*.tmp
+
+# Backend build output
+backend/dist/
+
 # Logs
 *.log
 npm-debug.log*

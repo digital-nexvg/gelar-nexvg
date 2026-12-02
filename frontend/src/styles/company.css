@@ -253,6 +253,45 @@
   font-size: 1.2rem;
 }
 
+.overview-clients__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  padding: 0 1.25rem;
+  list-style: none;
+}
+
+.overview-clients__item {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.7rem 0.5rem;
+  border-top: 1px solid #f0f3f5;
+}
+
+.overview-clients__avatar {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--company-accent-dark);
+  background: var(--company-accent-soft);
+  font-size: 0.65rem;
+  font-weight: 750;
+}
+
+.overview-clients__name {
+  overflow: hidden;
+  color: #354a59;
+  font-size: 0.78rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .overview-notice {
   display: flex;
   align-items: flex-start;
@@ -1016,6 +1055,7 @@
   }
 
   .overview-grid,
+  .overview-clients__list,
   .metrics-grid,
   .metrics-grid--four {
     grid-template-columns: minmax(0, 1fr);

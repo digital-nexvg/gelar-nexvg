@@ -1,8 +1,12 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { Brand } from "../components/Brand";
+import { Button } from "../components/Button";
 import { ModuleIcon, type ModuleIconName } from "../components/ModuleIcon";
-import { COMPANY_ROUTES } from "../types/navigation";
+import { COMPANY_ROUTES, REGISTRATION_OPTIONS } from "../types/navigation";
+import { apiRequest, type CompanySessionUser } from "../services/api";
 import "../styles/company.css";
+import "../styles/registrations.css";
 
 const navigationItems: Array<{
   to: string;
@@ -17,6 +21,31 @@ const navigationItems: Array<{
 ];
 
 export function CompanyLayout() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const sessionUser = useOutletContext<CompanySessionUser>();
+  const [registrationsOpen, setRegistrationsOpen] = useState(() =>
+    location.pathname.startsWith(COMPANY_ROUTES.registrations),
+  );
+  const [logoutError, setLogoutError] = useState("");
+
+  async function handleLogout() {
+    setLogoutError("");
+    try {
+      await apiRequest("/client/auth/logout", { method: "POST" });
+      navigate("/login", { replace: true });
+    } catch {
+      setLogoutError("Não foi possível encerrar a sessão. Tente novamente.");
+    }
+  }
+
+  const companyInitials = sessionUser.company.name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0] ?? "")
+    .join("")
+    .toUpperCase();
+
   return (
     <div className="workspace-layout workspace-layout--company company-layout">
       <header className="workspace-header company-header">
@@ -25,18 +54,76 @@ export function CompanyLayout() {
           <div className="company-header__identity">
             <div className="company-header__company">
               <span className="company-header__caption">Unidade ativa</span>
-              <strong>ClimaSul Refrigeração</strong>
+              <strong>{sessionUser.company.name}</strong>
             </div>
-            <span className="company-header__avatar" aria-label="ClimaSul">
-              CS
+            <span
+              className="company-header__avatar"
+              aria-label={sessionUser.company.name}
+            >
+              {companyInitials}
             </span>
+            <Button onClick={handleLogout} type="button" variant="secondary">
+              Sair
+            </Button>
           </div>
         </div>
       </header>
+      {logoutError ? (
+        <p className="session-action-error" role="alert">
+          {logoutError}
+        </p>
+      ) : null}
       <div className="company-shell page-container">
         <aside className="company-sidebar">
           <span className="company-sidebar__label">GESTÃO</span>
           <nav className="company-nav" aria-label="Navegação da empresa">
+            <div className="company-nav__registration">
+              <div className="company-nav__registration-top">
+                <NavLink
+                  className={({ isActive }) =>
+                    `company-nav__link${isActive ? " is-active" : ""}`
+                  }
+                  end
+                  onClick={() => setRegistrationsOpen(true)}
+                  to={COMPANY_ROUTES.registrations}
+                >
+                  <ModuleIcon name="registration" />
+                  <span>Cadastros</span>
+                </NavLink>
+                <button
+                  aria-expanded={registrationsOpen}
+                  aria-label={
+                    registrationsOpen
+                      ? "Recolher opções de cadastro"
+                      : "Mostrar opções de cadastro"
+                  }
+                  className="company-nav__toggle"
+                  onClick={() =>
+                    setRegistrationsOpen((isOpen) => !isOpen)
+                  }
+                  type="button"
+                >
+                  <span aria-hidden="true">
+                    {registrationsOpen ? "−" : "+"}
+                  </span>
+                </button>
+              </div>
+              {registrationsOpen ? (
+                <div className="company-nav__submenu">
+                  {REGISTRATION_OPTIONS.map((option) => (
+                    <NavLink
+                      className={({ isActive }) =>
+                        `company-nav__sublink${isActive ? " is-active" : ""}`
+                      }
+                      key={option.to}
+                      to={option.to}
+                    >
+                      {option.label}
+                    </NavLink>
+                  ))}
+                </div>
+              ) : null}
+            </div>
             {navigationItems.map((item) => (
               <NavLink
                 key={item.to}
@@ -53,7 +140,7 @@ export function CompanyLayout() {
           </nav>
           <div className="company-sidebar__note">
             <span className="company-sidebar__status-dot" />
-            <span>Ambiente de demonstração</span>
+            <span>Sessão autenticada</span>
           </div>
         </aside>
         <main className="company-main">

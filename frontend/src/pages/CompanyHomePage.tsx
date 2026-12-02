@@ -34,6 +34,19 @@ const modules = [
   },
 ];
 
+const clients = [
+  "Residencial Parque das Flores",
+  "Loja Estação",
+  "Clínica Vida Nova",
+  "Padaria Trigo Bom",
+  "Empório Central",
+  "Escritório Horizonte",
+  "Academia Movimento",
+  "Residencial Aurora",
+  "Supermercado Ponto Sul",
+  "Condomínio Alameda",
+];
+
 export function CompanyHomePage() {
   return (
     <div className="module-page">
@@ -62,6 +75,36 @@ export function CompanyHomePage() {
             </span>
           </Link>
         ))}
+      </section>
+      <section
+        className="panel overview-clients"
+        aria-labelledby="overview-clients-title"
+      >
+        <div className="panel__heading">
+          <div>
+            <h2 id="overview-clients-title">Clientes</h2>
+            <p>Lista de clientes da empresa</p>
+          </div>
+          <span className="panel__count">{clients.length} clientes</span>
+        </div>
+        <ul className="overview-clients__list">
+          {clients.map((client) => (
+            <li className="overview-clients__item" key={client}>
+              <span className="overview-clients__avatar" aria-hidden="true">
+                {client
+                  .split(" ")
+                  .slice(0, 2)
+                  .map((part) => part.charAt(0))
+                  .join("")
+                  .toUpperCase()}
+              </span>
+              <span className="overview-clients__name">{client}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="panel__footnote">
+          Lista demonstrativa; os cadastros ainda não são persistidos no backend.
+        </p>
       </section>
       <aside className="overview-notice">
         <span className="overview-notice__indicator" />

@@ -8,8 +8,13 @@ import { FinancialPage } from "../pages/company/FinancialPage";
 import { InventoryPage } from "../pages/company/InventoryPage";
 import { SchedulePage } from "../pages/company/SchedulePage";
 import { ServiceOrdersPage } from "../pages/company/ServiceOrdersPage";
+import { AdminLoginPage } from "../pages/AdminLoginPage";
 import { LoginPage } from "../pages/LoginPage";
-import { APP_ROUTES } from "../types/navigation";
+import { RegistrationCatalogPage } from "../pages/company/RegistrationCatalogPage";
+import { RegistrationFormPage } from "../pages/company/RegistrationFormPage";
+import { ChangePasswordPage } from "../pages/ChangePasswordPage";
+import { SessionGuard } from "../components/SessionGuard";
+import { APP_ROUTES, REGISTRATION_OPTIONS } from "../types/navigation";
 
 export function AppRouter() {
   return (
@@ -18,17 +23,59 @@ export function AppRouter() {
         <Route path={APP_ROUTES.access} element={<AccessLayout />}>
           <Route index element={<LoginPage />} />
         </Route>
-        <Route path={`${APP_ROUTES.platformAdmin}/*`} element={<AdminLayout />}>
-          <Route index element={<AdminHomePage />} />
-          <Route path="*" element={<Navigate to={APP_ROUTES.platformAdmin} replace />} />
+        <Route path={APP_ROUTES.adminLogin} element={<AccessLayout />}>
+          <Route index element={<AdminLoginPage />} />
         </Route>
-        <Route path={`${APP_ROUTES.company}/*`} element={<CompanyLayout />}>
-          <Route index element={<CompanyHomePage />} />
-          <Route path="finance" element={<FinancialPage />} />
-          <Route path="service-orders" element={<ServiceOrdersPage />} />
-          <Route path="schedule" element={<SchedulePage />} />
-          <Route path="inventory" element={<InventoryPage />} />
-          <Route path="*" element={<Navigate to={APP_ROUTES.company} replace />} />
+        <Route element={<SessionGuard audience="admin" />}>
+          <Route
+            path={`${APP_ROUTES.platformAdmin}/*`}
+            element={<AdminLayout />}
+          >
+            <Route index element={<AdminHomePage />} />
+            <Route
+              path="*"
+              element={
+                <Navigate to={APP_ROUTES.platformAdmin} replace />
+              }
+            />
+          </Route>
+        </Route>
+        <Route
+          element={
+            <SessionGuard audience="client" allowPasswordChange />
+          }
+        >
+          <Route path="/change-password" element={<AccessLayout />}>
+            <Route index element={<ChangePasswordPage />} />
+          </Route>
+        </Route>
+        <Route element={<SessionGuard audience="client" />}>
+          <Route
+            path={`${APP_ROUTES.company}/*`}
+            element={<CompanyLayout />}
+          >
+            <Route index element={<CompanyHomePage />} />
+            <Route path="cadastros">
+              <Route index element={<RegistrationCatalogPage />} />
+              {REGISTRATION_OPTIONS.map((option) => (
+                <Route
+                  element={
+                    <RegistrationFormPage formType={option.formType} />
+                  }
+                  key={option.route}
+                  path={option.route}
+                />
+              ))}
+            </Route>
+            <Route path="finance" element={<FinancialPage />} />
+            <Route path="service-orders" element={<ServiceOrdersPage />} />
+            <Route path="schedule" element={<SchedulePage />} />
+            <Route path="inventory" element={<InventoryPage />} />
+            <Route
+              path="*"
+              element={<Navigate to={APP_ROUTES.company} replace />}
+            />
+          </Route>
         </Route>
         <Route path="*" element={<Navigate to={APP_ROUTES.access} replace />} />
       </Routes>

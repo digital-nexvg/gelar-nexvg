@@ -1,0 +1,314 @@
+.company-nav__registration {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.company-nav__registration-top {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.company-nav__registration-top .company-nav__link {
+  flex: 1;
+}
+
+.company-nav__toggle {
+  display: grid;
+  width: 2rem;
+  min-height: 2.45rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 0.5rem;
+  color: #647986;
+  background: transparent;
+  cursor: pointer;
+  font-size: 1rem;
+}
+
+.company-nav__toggle:hover {
+  color: var(--company-accent-dark);
+  background: #f0f7f7;
+}
+
+.company-nav__submenu {
+  display: grid;
+  gap: 0.1rem;
+  margin-left: 1.65rem;
+  padding-left: 0.6rem;
+  border-left: 1px solid #dfe9ec;
+}
+
+.company-nav__sublink {
+  padding: 0.42rem 0.55rem;
+  border-radius: 0.45rem;
+  color: #637682;
+  font-size: 0.76rem;
+  text-decoration: none;
+}
+
+.company-nav__sublink:hover,
+.company-nav__sublink.is-active {
+  color: var(--company-accent-dark);
+  background: #eef7f7;
+}
+
+.company-nav__sublink.is-active {
+  font-weight: 700;
+}
+
+.session-action-error {
+  width: min(100% - 3rem, 72rem);
+  margin: 0.75rem auto;
+  color: #a14747;
+  font-size: 0.8rem;
+}
+
+.registration-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.registration-option {
+  position: relative;
+  display: flex;
+  min-height: 8.25rem;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding: 1.15rem;
+  border: 1px solid var(--company-line);
+  border-radius: 0.85rem;
+  background: #fff;
+  text-decoration: none;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    transform 140ms ease;
+}
+
+.registration-option:hover {
+  transform: translateY(-2px);
+  border-color: #bfdbdd;
+  box-shadow: 0 0.6rem 1.5rem rgb(18 52 66 / 7%);
+}
+
+.registration-option__icon {
+  display: grid;
+  width: 2.6rem;
+  height: 2.6rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 0.65rem;
+  color: var(--company-accent-dark);
+  background: var(--company-accent-soft);
+}
+
+.registration-option__icon .module-icon {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.registration-option__copy {
+  display: grid;
+  gap: 0.3rem;
+  padding-right: 1.2rem;
+}
+
+.registration-option__copy strong {
+  color: #263d4c;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.registration-option__copy > span {
+  color: #778994;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.registration-option__arrow {
+  position: absolute;
+  top: 1.1rem;
+  right: 1.1rem;
+  color: #8ca0aa;
+}
+
+.registration-demo-note {
+  padding: 0.8rem 1rem;
+  border: 1px solid #e8e4d7;
+  border-radius: 0.65rem;
+  color: #756947;
+  background: #fbf9f2;
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+.registration-back-link {
+  color: var(--company-accent-dark);
+  font-size: 0.8rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.registration-back-link:hover,
+.registration-form__cancel:hover {
+  text-decoration: underline;
+}
+
+.registration-form-panel {
+  padding: clamp(1rem, 3vw, 1.5rem);
+}
+
+.registration-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.registration-form__field {
+  display: grid;
+  align-content: start;
+  gap: 0.42rem;
+  color: #405766;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.registration-form__field input,
+.registration-form__field select,
+.registration-form__field textarea {
+  width: 100%;
+  min-height: 2.8rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #dce5e9;
+  border-radius: 0.55rem;
+  outline: none;
+  color: #233b49;
+  background: #fff;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 450;
+}
+
+.registration-form__field textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.registration-form__field input:focus,
+.registration-form__field select:focus,
+.registration-form__field textarea:focus {
+  border-color: var(--company-accent);
+  box-shadow: 0 0 0 3px rgb(8 126 139 / 11%);
+}
+
+.registration-form__field input::placeholder,
+.registration-form__field textarea::placeholder {
+  color: #98a7af;
+}
+
+.registration-form__feedback {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid #d8e8d9;
+  border-radius: 0.55rem;
+  color: #426d4c;
+  background: #f3faf3;
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+.registration-form__actions {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 1rem;
+  padding-top: 0.3rem;
+}
+
+.registration-form__cancel {
+  color: #667984;
+  font-size: 0.8rem;
+  text-decoration: none;
+}
+
+.registration-option:focus-visible,
+.registration-back-link:focus-visible,
+.registration-form__cancel:focus-visible,
+.company-nav__toggle:focus-visible,
+.company-nav__sublink:focus-visible {
+  outline: 3px solid #65b9c1;
+  outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .company-nav__registration {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+  }
+
+  .company-nav__registration-top {
+    gap: 0.2rem;
+  }
+
+  .company-nav__registration-top .company-nav__link {
+    min-height: 2.55rem;
+    flex: 0 0 auto;
+    gap: 0.5rem;
+    padding-inline: 0.7rem 0.35rem;
+    border: 1px solid var(--company-line);
+    background: #fff;
+    font-size: 0.76rem;
+  }
+
+  .company-nav__registration-top .company-nav__link.is-active {
+    border-color: #c9e2e4;
+    background: var(--company-accent-soft);
+  }
+
+  .company-nav__toggle {
+    width: 1.85rem;
+    min-height: 2.55rem;
+    border: 1px solid var(--company-line);
+    background: #fff;
+  }
+
+  .company-nav__submenu {
+    position: absolute;
+    z-index: 5;
+    top: calc(100% + 0.25rem);
+    left: 0;
+    min-width: 12rem;
+    margin: 0;
+    padding: 0.45rem;
+    border: 1px solid var(--company-line);
+    border-radius: 0.65rem;
+    background: #fff;
+    box-shadow: 0 0.75rem 1.5rem rgb(23 42 58 / 12%);
+  }
+
+  .company-nav__sublink {
+    padding: 0.55rem 0.65rem;
+    font-size: 0.8rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .registration-options,
+  .registration-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .registration-option {
+    min-height: 6.5rem;
+  }
+
+  .registration-form__feedback,
+  .registration-form__actions {
+    grid-column: auto;
+  }
+}
