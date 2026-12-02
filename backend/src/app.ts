@@ -1,23 +1,25 @@
 import cookieParser from "cookie-parser";
 import express from "express";
 import helmet from "helmet";
-import { env, dataFilePath } from "./config/env.js";
+import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/errorHandler.js";
-import { JsonIdentityRepository } from "./repositories/JsonIdentityRepository.js";
+import type { ApplicationRepository } from "./repositories/ApplicationRepository.js";
+import { createRepository } from "./repositories/createRepository.js";
 import { AdminCompanyService } from "./services/AdminCompanyService.js";
 import { AuthService } from "./services/AuthService.js";
+import { OperationalService } from "./services/OperationalService.js";
 import { createAdminAuthRouter, createClientAuthRouter } from "./routes/authRoutes.js";
 import { createAdminCompanyRouter } from "./routes/adminCompanyRoutes.js";
 import { createClientPortalRouter } from "./routes/clientPortalRoutes.js";
 import { AppError } from "./domain/errors.js";
-import type { IdentityRepository } from "./repositories/IdentityRepository.js";
 
 export function createApp(
-  repository: IdentityRepository = new JsonIdentityRepository(dataFilePath),
+  repository: ApplicationRepository = createRepository(),
 ) {
   const app = express();
   const authService = new AuthService(repository);
   const companyService = new AdminCompanyService(repository);
+  const operationalService = new OperationalService(repository);
 
   app.disable("x-powered-by");
   app.use(helmet());
@@ -33,7 +35,10 @@ export function createApp(
     "/api/v1/admin/companies",
     createAdminCompanyRouter(authService, companyService),
   );
-  app.use("/api/v1/client", createClientPortalRouter(authService));
+  app.use(
+    "/api/v1/client",
+    createClientPortalRouter(authService, operationalService),
+  );
   app.use((_request, _response, next) => {
     next(new AppError(404, "NOT_FOUND", "Rota não encontrada."));
   });

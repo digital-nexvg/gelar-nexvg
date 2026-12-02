@@ -148,4 +148,258 @@ describe("authentication and company access", () => {
       .expect(200);
     await clientAgent.get("/api/v1/admin/companies").expect(401);
   });
+
+  it("persists operational records per company and updates the dashboard", async () => {
+    await adminAgent
+      .post("/api/v1/admin/auth/login")
+      .send({ login: "nexvg-admin", password: initialAdminPassword })
+      .expect(200);
+
+    const createCompany = async (name: string, login: string) => {
+      const response = await adminAgent
+        .post("/api/v1/admin/companies")
+        .send({
+          companyName: name,
+          email: `${login}@example.test`,
+          login,
+          temporaryPassword: temporaryClientPassword,
+        })
+        .expect(201);
+      return response.body.company.id as string;
+    };
+
+    const northCompanyId = await createCompany("Clima Norte", "clima-norte");
+    await createCompany("Clima Sul", "clima-sul");
+
+    const signInClient = async (login: string) => {
+      const agent = request.agent(app);
+      await agent
+        .post("/api/v1/client/auth/login")
+        .send({ login, password: temporaryClientPassword })
+        .expect(200);
+      await agent
+        .post("/api/v1/client/auth/change-password")
+        .send({
+          currentPassword: temporaryClientPassword,
+          newPassword: permanentClientPassword,
+        })
+        .expect(200);
+      return agent;
+    };
+
+    const northClient = await signInClient("clima-norte");
+    const southClient = await signInClient("clima-sul");
+    const customer = await northClient
+      .post("/api/v1/client/customers")
+      .send({
+        name: "Mercado Central",
+        email: "financeiro@mercadocentral.test",
+        phone: "11999990000",
+        document: "",
+        address: "Rua das Flores",
+        number: "100",
+        neighborhood: "Centro",
+        city: "Campinas",
+        notes: "",
+      })
+      .expect(201);
+
+    expect(customer.body.customer.companyId).toBe(northCompanyId);
+    await southClient
+      .get("/api/v1/client/customers")
+      .expect(200, { customers: [] });
+
+    const financeEntry = await northClient
+      .post("/api/v1/client/financial-entries")
+      .send({
+        customerId: customer.body.customer.id,
+        description: "Manutenção preventiva",
+        kind: "income",
+        category: "service",
+        amount: 1250,
+        dueDate: new Date().toISOString().slice(0, 10),
+        paymentMethod: "pix",
+      })
+      .expect(201);
+    expect(financeEntry.body.entry.counterparty).toBe("Mercado Central");
+    await southClient
+      .get("/api/v1/client/financial-entries")
+      .expect(200, { entries: [] });
+
+    const order = await northClient
+      .post("/api/v1/client/service-orders")
+      .send({
+        customerId: customer.body.customer.id,
+        phone: "11999990000",
+        serviceType: "preventive",
+        equipment: "Split 18.000 BTU",
+        address: "Rua das Flores, 100",
+        date: new Date().toISOString().slice(0, 10),
+        priority: "normal",
+        problem: "Revisão semestral",
+      })
+      .expect(201);
+    expect(order.body.order.number).toBe("OS-0001");
+    await southClient
+      .post("/api/v1/client/service-orders")
+      .send({
+        customerId: customer.body.customer.id,
+        phone: "11999990000",
+        serviceType: "preventive",
+        equipment: "Split 18.000 BTU",
+        address: "Rua das Flores, 100",
+        date: new Date().toISOString().slice(0, 10),
+        priority: "normal",
+        problem: "Revisão semestral",
+      })
+      .expect(404);
+
+    await northClient
+      .post("/api/v1/client/appointments")
+      .send({
+        customerId: customer.body.customer.id,
+        service: "Manutenção preventiva",
+        date: new Date().toISOString().slice(0, 10),
+        time: "15:30",
+        technician: "Ana Souza",
+        address: "Rua das Flores, 100",
+        notes: "",
+      })
+      .expect(201);
+    await southClient
+      .get("/api/v1/client/appointments")
+      .expect(200, { appointments: [] });
+
+    const appointmentDetails = {
+      customerId: customer.body.customer.id,
+      service: "Manutenção preventiva",
+      time: "15:30",
+      technician: "Ana Souza",
+      address: "Rua das Flores, 100",
+      notes: "",
+    };
+    const every15Start = new Date();
+    every15Start.setUTCDate(every15Start.getUTCDate() + 20);
+    const every15StartDate = every15Start.toISOString().slice(0, 10);
+    const every15NextDate = new Date(
+      every15Start.getTime() + 15 * 86_400_000,
+    )
+      .toISOString()
+      .slice(0, 10);
+    await northClient
+      .post("/api/v1/client/appointments")
+      .send({
+        ...appointmentDetails,
+        date: every15StartDate,
+        recurrence: "every_15_days",
+      })
+      .expect(201);
+
+    const every3Start = new Date();
+    every3Start.setUTCDate(15);
+    every3Start.setUTCMonth(every3Start.getUTCMonth() - 2);
+    const every3StartDate = every3Start.toISOString().slice(0, 10);
+    const every3NextDate = new Date(
+      Date.UTC(
+        every3Start.getUTCFullYear(),
+        every3Start.getUTCMonth() + 3,
+        15,
+      ),
+    )
+      .toISOString()
+      .slice(0, 10);
+    await northClient
+      .post("/api/v1/client/appointments")
+      .send({
+        ...appointmentDetails,
+        date: every3StartDate,
+        recurrence: "every_3_months",
+      })
+      .expect(201);
+
+    const outsideWindowDate = new Date();
+    outsideWindowDate.setUTCMonth(outsideWindowDate.getUTCMonth() + 3);
+    await northClient
+      .post("/api/v1/client/appointments")
+      .send({
+        ...appointmentDetails,
+        date: outsideWindowDate.toISOString().slice(0, 10),
+        recurrence: "none",
+      })
+      .expect(201);
+
+    const appointmentList = await northClient
+      .get("/api/v1/client/appointments")
+      .expect(200);
+    const recurringDates = appointmentList.body.appointments.map(
+      (appointment: { date: string }) => appointment.date,
+    );
+    expect(recurringDates).toContain(every15StartDate);
+    expect(recurringDates).toContain(every15NextDate);
+    expect(recurringDates).toContain(every3NextDate);
+    expect(recurringDates).not.toContain(every3StartDate);
+    expect(recurringDates).not.toContain(
+      outsideWindowDate.toISOString().slice(0, 10),
+    );
+
+    const inventoryItem = await northClient
+      .post("/api/v1/client/inventory/items")
+      .send({
+        name: "Filtro de ar",
+        category: "other",
+        unit: "unit",
+        quantity: 10,
+        minimum: 2,
+        supplier: "",
+      })
+      .expect(201);
+    await northClient
+      .post(`/api/v1/client/inventory/items/${inventoryItem.body.item.id}/movements`)
+      .send({ kind: "out", quantity: 3, reference: "OS-0001" })
+      .expect(201);
+    const inventory = await northClient
+      .get("/api/v1/client/inventory/items")
+      .expect(200);
+    expect(inventory.body.items[0].quantity).toBe(7);
+    await southClient
+      .get("/api/v1/client/inventory/items")
+      .expect(200, { items: [] });
+
+    const dashboard = await northClient
+      .get("/api/v1/client/dashboard")
+      .expect(200);
+    expect(dashboard.body.summary).toMatchObject({
+      customerCount: 1,
+      monthlyIncome: 1250,
+      pendingReceivables: 1250,
+      openServiceOrders: 1,
+      appointmentsToday: 1,
+      lowStockCount: 0,
+    });
+
+    await southClient
+      .patch(`/api/v1/client/financial-entries/${financeEntry.body.entry.id}/status`)
+      .send({ status: "paid" })
+      .expect(404);
+
+    const companyWithoutOptionalDetails = await northClient
+      .post("/api/v1/client/customers")
+      .send({ name: "Empresa sem dados adicionais" })
+      .expect(201);
+    expect(companyWithoutOptionalDetails.body.customer).toMatchObject({
+      name: "Empresa sem dados adicionais",
+      email: "",
+      phone: "",
+      document: "",
+      address: "",
+      number: "",
+      neighborhood: "",
+      city: "",
+      notes: "",
+    });
+    await northClient
+      .post("/api/v1/client/customers")
+      .send({ name: "Empresa com e-mail inválido", email: "inválido" })
+      .expect(400);
+  });
 });

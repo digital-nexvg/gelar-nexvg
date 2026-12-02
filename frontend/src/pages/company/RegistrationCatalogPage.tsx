@@ -37,8 +37,8 @@ export function RegistrationCatalogPage() {
       </section>
 
       <aside className="registration-demo-note">
-        Os formulários são demonstrativos. Sem backend, os envios não são
-        gravados nem compartilhados com outros usuários.
+        Os cadastros desta fase são salvos no armazenamento local de
+        desenvolvimento. Eles ainda não estão preparados para produção.
       </aside>
     </div>
   );

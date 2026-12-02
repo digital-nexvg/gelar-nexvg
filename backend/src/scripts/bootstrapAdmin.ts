@@ -1,8 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { hashPassword } from "../auth/passwords.js";
-import { dataFilePath } from "../config/env.js";
-import { JsonIdentityRepository } from "../repositories/JsonIdentityRepository.js";
+import { createRepository } from "../repositories/createRepository.js";
 
 const login = z.string().trim().min(3).max(80).parse(
   process.argv[2] ?? "admin",
@@ -25,29 +24,34 @@ const initialPassword =
         .parse(configuredPassword);
 
 async function bootstrapAdmin() {
-  const repository = new JsonIdentityRepository(dataFilePath);
-  if ((await repository.countAdmins()) > 0) {
-    throw new Error(
-      "Já existe um administrador. O bootstrap inicial não pode ser executado novamente.",
-    );
-  }
+  const repository = createRepository();
+  try {
+    await repository.initialize?.();
+    if ((await repository.countAdmins()) > 0) {
+      throw new Error(
+        "Já existe um administrador. O bootstrap inicial não pode ser executado novamente.",
+      );
+    }
 
-  const password = initialPassword ?? randomBytes(24).toString("base64url");
-  await repository.createAdmin({
-    id: randomUUID(),
-    login,
-    email,
-    passwordHash: await hashPassword(password),
-    status: "active",
-    createdAt: new Date().toISOString(),
-  });
+    const password = initialPassword ?? randomBytes(24).toString("base64url");
+    await repository.createAdmin({
+      id: randomUUID(),
+      login,
+      email,
+      passwordHash: await hashPassword(password),
+      status: "active",
+      createdAt: new Date().toISOString(),
+    });
 
-  console.info(`Administrador criado para ${login}.`);
-  if (initialPassword === undefined) {
-    console.info("Senha inicial (copie agora; ela não será salva em texto puro):");
-    console.info(password);
-  } else {
-    console.info("Senha definida pelo ambiente e armazenada somente como hash.");
+    console.info(`Administrador criado para ${login}.`);
+    if (initialPassword === undefined) {
+      console.info("Senha inicial (copie agora; ela não será salva em texto puro):");
+      console.info(password);
+    } else {
+      console.info("Senha definida pelo ambiente e armazenada somente como hash.");
+    }
+  } finally {
+    await repository.close?.();
   }
 }
 

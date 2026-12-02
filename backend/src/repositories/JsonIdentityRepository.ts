@@ -12,10 +12,18 @@ import {
   type CompanyWithUsers,
   type DataStore,
 } from "../domain/models.js";
+import type {
+  Appointment,
+  Customer,
+  FinancialEntry,
+  InventoryItem,
+  InventoryMovement,
+  ServiceOrder,
+} from "../domain/operations.js";
 import { AppError, ConflictError } from "../domain/errors.js";
-import type { IdentityRepository } from "./IdentityRepository.js";
+import type { ApplicationRepository } from "./ApplicationRepository.js";
 
-export class JsonIdentityRepository implements IdentityRepository {
+export class JsonIdentityRepository implements ApplicationRepository {
   private writeQueue: Promise<void> = Promise.resolve();
   private initialized?: Promise<void>;
 
@@ -193,6 +201,218 @@ export class JsonIdentityRepository implements IdentityRepository {
     });
   }
 
+  async listCustomers(companyId: string) {
+    return (await this.readStore()).customers
+      .filter((customer) => customer.companyId === companyId)
+      .sort((left, right) => left.name.localeCompare(right.name));
+  }
+
+  async findCustomer(companyId: string, customerId: string) {
+    return (await this.readStore()).customers.find(
+      (customer) =>
+        customer.id === customerId && customer.companyId === companyId,
+    );
+  }
+
+  async createCustomer(customer: Customer) {
+    await this.mutate((store) => {
+      assertCompanyExists(store, customer.companyId);
+      if (
+        store.customers.some(
+          (existing) =>
+            existing.companyId === customer.companyId &&
+            (normalize(existing.email) === normalize(customer.email) ||
+              (customer.document !== "" &&
+                existing.document === customer.document)),
+        )
+      ) {
+        throw new ConflictError(
+          "Já existe um cliente com este e-mail ou documento nesta empresa.",
+        );
+      }
+      store.customers.push(customer);
+    });
+  }
+
+  async listFinancialEntries(companyId: string) {
+    return (await this.readStore()).financialEntries
+      .filter((entry) => entry.companyId === companyId)
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+  }
+
+  async createFinancialEntry(entry: FinancialEntry) {
+    await this.mutate((store) => {
+      assertCompanyExists(store, entry.companyId);
+      if (
+        entry.customerId &&
+        !store.customers.some(
+          (customer) =>
+            customer.id === entry.customerId &&
+            customer.companyId === entry.companyId,
+        )
+      ) {
+        throw new AppError(404, "CUSTOMER_NOT_FOUND", "Cliente não encontrado.");
+      }
+      store.financialEntries.push(entry);
+    });
+  }
+
+  async updateFinancialEntryStatus(
+    companyId: string,
+    entryId: string,
+    status: "pending" | "paid",
+  ) {
+    await this.mutate((store) => {
+      const entry = store.financialEntries.find(
+        (item) => item.id === entryId && item.companyId === companyId,
+      );
+      if (!entry) {
+        throw new AppError(
+          404,
+          "FINANCIAL_ENTRY_NOT_FOUND",
+          "Lançamento financeiro não encontrado.",
+        );
+      }
+      entry.status = status;
+    });
+  }
+
+  async listServiceOrders(companyId: string) {
+    return (await this.readStore()).serviceOrders
+      .filter((order) => order.companyId === companyId)
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+  }
+
+  async createServiceOrder(order: Omit<ServiceOrder, "number">) {
+    return this.mutate((store) => {
+      assertCompanyExists(store, order.companyId);
+      if (
+        !store.customers.some(
+          (customer) =>
+            customer.id === order.customerId &&
+            customer.companyId === order.companyId,
+        )
+      ) {
+        throw new AppError(404, "CUSTOMER_NOT_FOUND", "Cliente não encontrado.");
+      }
+      const sequence =
+        store.serviceOrders.filter(
+          (existing) => existing.companyId === order.companyId,
+        ).length + 1;
+      const createdOrder = {
+        ...order,
+        number: `OS-${String(sequence).padStart(4, "0")}`,
+      };
+      store.serviceOrders.push(createdOrder);
+      return createdOrder;
+    });
+  }
+
+  async updateServiceOrderStatus(
+    companyId: string,
+    orderId: string,
+    status: ServiceOrder["status"],
+  ) {
+    await this.mutate((store) => {
+      const order = store.serviceOrders.find(
+        (item) => item.id === orderId && item.companyId === companyId,
+      );
+      if (!order) {
+        throw new AppError(
+          404,
+          "SERVICE_ORDER_NOT_FOUND",
+          "Ordem de serviço não encontrada.",
+        );
+      }
+      order.status = status;
+    });
+  }
+
+  async listAppointments(companyId: string) {
+    return (await this.readStore()).appointments
+      .filter((appointment) => appointment.companyId === companyId)
+      .sort((left, right) =>
+        `${left.date}T${left.time}`.localeCompare(`${right.date}T${right.time}`),
+      );
+  }
+
+  async createAppointment(appointment: Appointment) {
+    await this.mutate((store) => {
+      assertCompanyExists(store, appointment.companyId);
+      if (
+        !store.customers.some(
+          (customer) =>
+            customer.id === appointment.customerId &&
+            customer.companyId === appointment.companyId,
+        )
+      ) {
+        throw new AppError(404, "CUSTOMER_NOT_FOUND", "Cliente não encontrado.");
+      }
+      store.appointments.push(appointment);
+    });
+  }
+
+  async listInventoryItems(companyId: string) {
+    return (await this.readStore()).inventoryItems
+      .filter((item) => item.companyId === companyId)
+      .sort((left, right) => left.name.localeCompare(right.name));
+  }
+
+  async createInventoryItem(
+    item: InventoryItem,
+    initialMovement: InventoryMovement | undefined,
+  ) {
+    await this.mutate((store) => {
+      assertCompanyExists(store, item.companyId);
+      if (
+        store.inventoryItems.some(
+          (existing) =>
+            existing.companyId === item.companyId &&
+            normalize(existing.name) === normalize(item.name),
+        )
+      ) {
+        throw new ConflictError(
+          "Já existe um item com este nome no estoque desta empresa.",
+        );
+      }
+      store.inventoryItems.push(item);
+      if (initialMovement) {
+        store.inventoryMovements.push(initialMovement);
+      }
+    });
+  }
+
+  async listInventoryMovements(companyId: string) {
+    return (await this.readStore()).inventoryMovements
+      .filter((movement) => movement.companyId === companyId)
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+  }
+
+  async createInventoryMovement(
+    companyId: string,
+    itemId: string,
+    movement: InventoryMovement,
+  ) {
+    await this.mutate((store) => {
+      const item = store.inventoryItems.find(
+        (existing) =>
+          existing.id === itemId && existing.companyId === companyId,
+      );
+      if (!item) {
+        throw new AppError(404, "INVENTORY_ITEM_NOT_FOUND", "Item não encontrado.");
+      }
+      if (movement.kind === "out" && movement.quantity > item.quantity) {
+        throw new AppError(
+          409,
+          "INSUFFICIENT_STOCK",
+          "A quantidade de saída excede o estoque disponível.",
+        );
+      }
+      item.quantity += movement.kind === "in" ? movement.quantity : -movement.quantity;
+      store.inventoryMovements.push(movement);
+    });
+  }
+
   private async readStore() {
     await this.ensureInitialized();
     let raw: string;
@@ -283,6 +503,12 @@ export class JsonIdentityRepository implements IdentityRepository {
         "Não foi possível salvar o armazenamento local.",
       );
     }
+  }
+}
+
+function assertCompanyExists(store: DataStore, companyId: string) {
+  if (!store.companies.some((company) => company.id === companyId)) {
+    throw new AppError(404, "COMPANY_NOT_FOUND", "Empresa não encontrada.");
   }
 }
 

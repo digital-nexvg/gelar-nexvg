@@ -1,145 +1,117 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { MetricCard } from "../../components/MetricCard";
 import { PageHeader } from "../../components/PageHeader";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { StatusBadge, type StatusValue } from "../../components/StatusBadge";
+import { ApiError } from "../../services/api";
+import {
+  operationsApi,
+  type InventoryItem,
+  type InventoryMovement,
+} from "../../services/operationsApi";
 
 type InventoryView = "items" | "movements";
-type StockItem = {
-  id: string;
-  name: string;
-  category: string;
-  unit: string;
-  available: number;
-  minimum: number;
-};
-
-type Movement = {
-  id: string;
-  date: string;
-  item: string;
-  kind: "Entrada" | "Saída";
-  quantity: string;
-  reference: string;
-};
-
-const items: StockItem[] = [
-  {
-    id: "mat-1",
-    name: "Tubo de cobre flexível 1/4”",
-    category: "Tubulação",
-    unit: "m",
-    available: 18,
-    minimum: 25,
-  },
-  {
-    id: "mat-2",
-    name: "Fluido refrigerante R-410A",
-    category: "Refrigerante",
-    unit: "kg",
-    available: 7,
-    minimum: 5,
-  },
-  {
-    id: "mat-3",
-    name: "Capacitor permanente 35 µF",
-    category: "Elétrica",
-    unit: "un.",
-    available: 4,
-    minimum: 8,
-  },
-  {
-    id: "mat-4",
-    name: "Cabo PP 4 x 1,5 mm²",
-    category: "Elétrica",
-    unit: "m",
-    available: 42,
-    minimum: 20,
-  },
-  {
-    id: "mat-5",
-    name: "Isolante elastomérico 1/2”",
-    category: "Isolamento",
-    unit: "m",
-    available: 12,
-    minimum: 12,
-  },
-  {
-    id: "mat-6",
-    name: "Contator tripolar 25 A",
-    category: "Elétrica",
-    unit: "un.",
-    available: 9,
-    minimum: 4,
-  },
-];
-
-const movements: Movement[] = [
-  {
-    id: "mov-1",
-    date: "27 nov · 11:12",
-    item: "Tubo de cobre flexível 1/4”",
-    kind: "Saída",
-    quantity: "− 6 m",
-    reference: "OS-2848 · Marcos Lima",
-  },
-  {
-    id: "mov-2",
-    date: "27 nov · 09:40",
-    item: "Fluido refrigerante R-410A",
-    kind: "Entrada",
-    quantity: "+ 4 kg",
-    reference: "NF 01842 · FrioPeças",
-  },
-  {
-    id: "mov-3",
-    date: "26 nov · 15:18",
-    item: "Capacitor permanente 35 µF",
-    kind: "Saída",
-    quantity: "− 1 un.",
-    reference: "OS-2837 · Rafael Costa",
-  },
-  {
-    id: "mov-4",
-    date: "26 nov · 10:05",
-    item: "Cabo PP 4 x 1,5 mm²",
-    kind: "Saída",
-    quantity: "− 8 m",
-    reference: "OS-2851 · Ana Souza",
-  },
-  {
-    id: "mov-5",
-    date: "25 nov · 16:32",
-    item: "Contator tripolar 25 A",
-    kind: "Entrada",
-    quantity: "+ 5 un.",
-    reference: "NF 01836 · Elétrica Sul",
-  },
-];
 
 const inventoryOptions = [
   { value: "items", label: "Materiais" },
   { value: "movements", label: "Movimentações" },
 ] as const;
 
-function stockStatus(item: StockItem): StatusValue {
-  if (item.available < item.minimum) return "Baixo";
-  if (item.available === item.minimum) return "Atenção";
+const categoryLabels: Record<InventoryItem["category"], string> = {
+  refrigerant: "Refrigerante",
+  electrical: "Elétrica",
+  piping: "Tubulação",
+  insulation: "Isolamento",
+  other: "Outros",
+};
+
+const unitLabels: Record<InventoryItem["unit"], string> = {
+  unit: "un.",
+  meter: "m",
+  kilogram: "kg",
+  liter: "L",
+};
+
+function stockStatus(item: InventoryItem): StatusValue {
+  if (item.quantity < item.minimum) return "Baixo";
+  if (item.quantity === item.minimum) return "Atenção";
   return "Normal";
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
 }
 
 export function InventoryPage() {
   const [activeView, setActiveView] = useState<InventoryView>("items");
+  const [items, setItems] = useState<InventoryItem[]>([]);
+  const [movements, setMovements] = useState<InventoryMovement[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadData = useCallback(async () => {
+    setError("");
+    try {
+      const [inventoryItems, inventoryMovements] = await Promise.all([
+        operationsApi.getInventoryItems(),
+        operationsApi.getInventoryMovements(),
+      ]);
+      setItems(inventoryItems);
+      setMovements(inventoryMovements);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
   const lowStockCount = items.filter(
-    (item) => item.available < item.minimum,
+    (item) => item.quantity <= item.minimum,
   ).length;
+
+  async function handleMovementSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const itemId = formValue(values, "itemId");
+    const kind = formValue(values, "kind");
+    if (kind !== "in" && kind !== "out") {
+      setError("Selecione uma movimentação válida.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      await operationsApi.createInventoryMovement(itemId, {
+        kind,
+        quantity: Number(formValue(values, "quantity")),
+        reference: formValue(values, "reference"),
+      });
+      form.reset();
+      await loadData();
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div className="module-page">
       <PageHeader
         eyebrow="Materiais e reposição"
         title="Estoque"
-        description="Peças e insumos usados nos atendimentos da equipe."
+        description="Consulte saldos e registre entradas e saídas de materiais."
         actions={
           <SegmentedControl
             label="Visualização do estoque"
@@ -158,18 +130,61 @@ export function InventoryPage() {
           tone="blue"
         />
         <MetricCard
-          label="Abaixo do mínimo"
+          label="No mínimo ou abaixo"
           value={String(lowStockCount).padStart(2, "0")}
           detail="Precisam de reposição"
           tone="amber"
         />
         <MetricCard
-          label="Movimentações recentes"
+          label="Movimentações"
           value={String(movements.length).padStart(2, "0")}
           detail="Entradas e saídas registradas"
           tone="teal"
         />
       </section>
+
+      {activeView === "movements" && items.length > 0 ? (
+        <section className="panel inventory-movement-form-panel">
+          <div className="panel__heading">
+            <div>
+              <h2>Registrar movimentação</h2>
+              <p>As saídas não podem ultrapassar o saldo disponível.</p>
+            </div>
+          </div>
+          <form
+            className="inventory-movement-form"
+            onSubmit={(event) => void handleMovementSubmit(event)}
+          >
+            <label>
+              <span>Material</span>
+              <select name="itemId" required defaultValue="">
+                <option value="" disabled>Selecione um item</option>
+                {items.map((item) => (
+                  <option value={item.id} key={item.id}>{item.name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>Movimento</span>
+              <select name="kind" required defaultValue="in">
+                <option value="in">Entrada</option>
+                <option value="out">Saída</option>
+              </select>
+            </label>
+            <label>
+              <span>Quantidade</span>
+              <input min="0.01" name="quantity" required step="0.01" type="number" />
+            </label>
+            <label>
+              <span>Referência</span>
+              <input maxLength={160} name="reference" placeholder="Nota fiscal, OS..." required />
+            </label>
+            <button disabled={saving} type="submit">
+              {saving ? "Salvando..." : "Registrar"}
+            </button>
+          </form>
+        </section>
+      ) : null}
 
       <section className="panel data-panel" aria-labelledby="inventory-title">
         <div className="panel__heading">
@@ -180,14 +195,14 @@ export function InventoryPage() {
             <p>
               {activeView === "items"
                 ? "O destaque indica materiais no nível mínimo ou abaixo dele."
-                : "Movimentações recentes relacionadas a compras e ordens de serviço."}
+                : "Entradas e saídas registradas no estoque."}
             </p>
           </div>
           <span className="panel__count">
             {activeView === "items" ? `${items.length} itens` : `${movements.length} registros`}
           </span>
         </div>
-
+        {error ? <p className="module-request-error" role="alert">{error}</p> : null}
         <div className="table-scroll">
           {activeView === "items" ? (
             <table className="data-table inventory-table">
@@ -209,20 +224,22 @@ export function InventoryPage() {
                       className={status === "Baixo" ? "inventory-row--low" : ""}
                     >
                       <td className="table-primary">{item.name}</td>
-                      <td>{item.category}</td>
+                      <td>{categoryLabels[item.category]}</td>
                       <td className="inventory-quantity">
-                        <strong>{item.available}</strong>
-                        <span>{item.unit}</span>
+                        <strong>{item.quantity}</strong>
+                        <span>{unitLabels[item.unit]}</span>
                       </td>
-                      <td>
-                        {item.minimum} {item.unit}
-                      </td>
-                      <td>
-                        <StatusBadge status={status} />
-                      </td>
+                      <td>{item.minimum} {unitLabels[item.unit]}</td>
+                      <td><StatusBadge status={status} /></td>
                     </tr>
                   );
                 })}
+                {loading ? (
+                  <tr><td className="table-empty" colSpan={5}>Carregando estoque...</td></tr>
+                ) : null}
+                {!loading && items.length === 0 ? (
+                  <tr><td className="table-empty" colSpan={5}>Nenhum material cadastrado.</td></tr>
+                ) : null}
               </tbody>
             </table>
           ) : (
@@ -237,29 +254,49 @@ export function InventoryPage() {
                 </tr>
               </thead>
               <tbody>
-                {movements.map((movement) => (
-                  <tr key={movement.id}>
-                    <td className="table-date">{movement.date}</td>
-                    <td className="table-primary">{movement.item}</td>
-                    <td>
-                      <span
-                        className={`movement-kind movement-kind--${movement.kind === "Entrada" ? "in" : "out"}`}
-                      >
-                        {movement.kind}
-                      </span>
-                    </td>
-                    <td className="table-amount">{movement.quantity}</td>
-                    <td>{movement.reference}</td>
-                  </tr>
-                ))}
+                {movements.map((movement) => {
+                  const item = items.find((record) => record.id === movement.itemId);
+                  return (
+                    <tr key={movement.id}>
+                      <td className="table-date">{formatDate(movement.createdAt)}</td>
+                      <td className="table-primary">{movement.item}</td>
+                      <td>
+                        <span className={`movement-kind movement-kind--${movement.kind === "in" ? "in" : "out"}`}>
+                          {movement.kind === "in" ? "Entrada" : "Saída"}
+                        </span>
+                      </td>
+                      <td className="table-amount">
+                        {movement.kind === "in" ? "+ " : "− "}
+                        {movement.quantity} {item ? unitLabels[item.unit] : ""}
+                      </td>
+                      <td>{movement.reference}</td>
+                    </tr>
+                  );
+                })}
+                {loading ? (
+                  <tr><td className="table-empty" colSpan={5}>Carregando movimentações...</td></tr>
+                ) : null}
+                {!loading && movements.length === 0 ? (
+                  <tr><td className="table-empty" colSpan={5}>Nenhuma movimentação registrada.</td></tr>
+                ) : null}
               </tbody>
             </table>
           )}
         </div>
         <p className="panel__footnote">
-          Saldos e movimentações são fictícios e não alteram inventário real.
+          Saldos e movimentações separados por empresa no armazenamento local de desenvolvimento.
         </p>
       </section>
     </div>
   );
+}
+
+function formValue(values: FormData, name: string) {
+  const value = values.get(name);
+  return typeof value === "string" ? value : "";
+}
+
+function getErrorMessage(error: unknown) {
+  if (error instanceof ApiError || error instanceof Error) return error.message;
+  return "Não foi possível carregar o estoque.";
 }

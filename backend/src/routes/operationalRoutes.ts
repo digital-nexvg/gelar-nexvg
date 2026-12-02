@@ -1,0 +1,74 @@
+import { Router } from "express";
+import { createOperationalController } from "../controllers/operationalController.js";
+import {
+  createAppointmentSchema,
+  createCustomerSchema,
+  createFinancialEntrySchema,
+  createInventoryItemSchema,
+  createInventoryMovementSchema,
+  createServiceOrderSchema,
+  updateFinancialStatusSchema,
+  updateServiceOrderStatusSchema,
+} from "../domain/operations.js";
+import { validateBody } from "../middleware/validateBody.js";
+import type { OperationalService } from "../services/OperationalService.js";
+
+export function createOperationalRouter(operationalService: OperationalService) {
+  const router = Router();
+  const controller = createOperationalController(operationalService);
+
+  router.get("/dashboard", controller.dashboard);
+
+  router.get("/customers", controller.listCustomers);
+  router.post(
+    "/customers",
+    validateBody(createCustomerSchema),
+    controller.createCustomer,
+  );
+
+  router.get("/financial-entries", controller.listFinancialEntries);
+  router.post(
+    "/financial-entries",
+    validateBody(createFinancialEntrySchema),
+    controller.createFinancialEntry,
+  );
+  router.patch(
+    "/financial-entries/:entryId/status",
+    validateBody(updateFinancialStatusSchema),
+    controller.updateFinancialStatus,
+  );
+
+  router.get("/service-orders", controller.listServiceOrders);
+  router.post(
+    "/service-orders",
+    validateBody(createServiceOrderSchema),
+    controller.createServiceOrder,
+  );
+  router.patch(
+    "/service-orders/:orderId/status",
+    validateBody(updateServiceOrderStatusSchema),
+    controller.updateServiceOrderStatus,
+  );
+
+  router.get("/appointments", controller.listAppointments);
+  router.post(
+    "/appointments",
+    validateBody(createAppointmentSchema),
+    controller.createAppointment,
+  );
+
+  router.get("/inventory/items", controller.listInventoryItems);
+  router.post(
+    "/inventory/items",
+    validateBody(createInventoryItemSchema),
+    controller.createInventoryItem,
+  );
+  router.get("/inventory/movements", controller.listInventoryMovements);
+  router.post(
+    "/inventory/items/:itemId/movements",
+    validateBody(createInventoryMovementSchema),
+    controller.createInventoryMovement,
+  );
+
+  return router;
+}

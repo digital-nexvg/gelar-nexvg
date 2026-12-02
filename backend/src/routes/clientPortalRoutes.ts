@@ -1,8 +1,13 @@
 import { Router } from "express";
 import { authenticate, requirePasswordChanged } from "../middleware/authenticate.js";
 import type { AuthService } from "../services/AuthService.js";
+import type { OperationalService } from "../services/OperationalService.js";
+import { createOperationalRouter } from "./operationalRoutes.js";
 
-export function createClientPortalRouter(authService: AuthService) {
+export function createClientPortalRouter(
+  authService: AuthService,
+  operationalService: OperationalService,
+) {
   const router = Router();
   router.use(authenticate(authService, "client"), requirePasswordChanged);
 
@@ -28,5 +33,6 @@ export function createClientPortalRouter(authService: AuthService) {
       },
     });
   });
+  router.use(createOperationalRouter(operationalService));
   return router;
 }

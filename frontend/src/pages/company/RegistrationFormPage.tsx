@@ -1,7 +1,18 @@
-import { useState, type FormEvent, type InputHTMLAttributes } from "react";
+import {
+  useEffect,
+  useState,
+  type FormEvent,
+  type InputHTMLAttributes,
+} from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/Button";
 import { PageHeader } from "../../components/PageHeader";
+import { ApiError } from "../../services/api";
+import {
+  operationsApi,
+  type Customer,
+  type FinanceEntryInput,
+} from "../../services/operationsApi";
 import {
   COMPANY_ROUTES,
   type RegistrationFormType,
@@ -9,32 +20,32 @@ import {
 
 type InputType = NonNullable<InputHTMLAttributes<HTMLInputElement>["type"]>;
 
-type FormField =
+type FormField = {
+  name: string;
+  label: string;
+  required?: boolean;
+  when?: { field: "kind"; value: string };
+} & (
   | {
-      name: string;
-      label: string;
       kind: "input";
       type: InputType;
-      required?: boolean;
       placeholder?: string;
       min?: number;
       step?: string;
     }
   | {
-      name: string;
-      label: string;
       kind: "select";
       options: Array<{ value: string; label: string }>;
-      required?: boolean;
     }
   | {
-      name: string;
-      label: string;
+      kind: "customer-select";
+    }
+  | {
       kind: "textarea";
-      required?: boolean;
       placeholder?: string;
       rows?: number;
-    };
+    }
+);
 
 type FormDefinition = {
   eyebrow: string;
@@ -47,16 +58,16 @@ const formDefinitions: Record<RegistrationFormType, FormDefinition> = {
   customer: {
     eyebrow: "Cadastro de clientes",
     title: "Novo cliente",
-    description: "Adicione os dados de contato e atendimento do cliente.",
+    description: "Informe o nome da empresa. Os demais dados são opcionais.",
     fields: [
-      { name: "name", label: "Nome ou empresa", kind: "input", type: "text", required: true },
-      { name: "email", label: "E-mail", kind: "input", type: "email", required: true },
-      { name: "phone", label: "Telefone", kind: "input", type: "tel", required: true },
+      { name: "name", label: "Nome da empresa", kind: "input", type: "text", required: true },
+      { name: "email", label: "E-mail", kind: "input", type: "email" },
+      { name: "phone", label: "Telefone", kind: "input", type: "tel" },
       { name: "document", label: "CPF ou CNPJ", kind: "input", type: "text" },
-      { name: "address", label: "Endereço", kind: "input", type: "text", required: true },
-      { name: "number", label: "Número", kind: "input", type: "text", required: true },
+      { name: "address", label: "Endereço", kind: "input", type: "text" },
+      { name: "number", label: "Número", kind: "input", type: "text" },
       { name: "neighborhood", label: "Bairro", kind: "input", type: "text" },
-      { name: "city", label: "Cidade", kind: "input", type: "text", required: true },
+      { name: "city", label: "Cidade", kind: "input", type: "text" },
       {
         name: "notes",
         label: "Observações",
@@ -96,7 +107,21 @@ const formDefinitions: Record<RegistrationFormType, FormDefinition> = {
       },
       { name: "amount", label: "Valor (R$)", kind: "input", type: "number", min: 0.01, step: "0.01", required: true },
       { name: "dueDate", label: "Vencimento", kind: "input", type: "date", required: true },
-      { name: "counterparty", label: "Cliente ou fornecedor", kind: "input", type: "text", required: true },
+      {
+        name: "customerId",
+        label: "Cliente",
+        kind: "customer-select",
+        required: true,
+        when: { field: "kind", value: "income" },
+      },
+      {
+        name: "counterparty",
+        label: "Fornecedor",
+        kind: "input",
+        type: "text",
+        required: true,
+        when: { field: "kind", value: "expense" },
+      },
       {
         name: "paymentMethod",
         label: "Forma de pagamento",
@@ -117,7 +142,7 @@ const formDefinitions: Record<RegistrationFormType, FormDefinition> = {
     title: "Nova ordem de serviço",
     description: "Registre a solicitação e os dados iniciais do atendimento.",
     fields: [
-      { name: "client", label: "Cliente", kind: "input", type: "text", required: true },
+      { name: "customerId", label: "Cliente", kind: "customer-select", required: true },
       { name: "phone", label: "Telefone para contato", kind: "input", type: "tel", required: true },
       {
         name: "serviceType",
@@ -158,12 +183,26 @@ const formDefinitions: Record<RegistrationFormType, FormDefinition> = {
   appointment: {
     eyebrow: "Agenda da equipe",
     title: "Novo agendamento",
-    description: "Programe uma visita técnica para o cliente.",
+    description:
+      "Programe uma visita técnica e escolha uma recorrência opcional sem data final.",
     fields: [
-      { name: "client", label: "Cliente", kind: "input", type: "text", required: true },
+      { name: "customerId", label: "Cliente", kind: "customer-select", required: true },
       { name: "service", label: "Serviço", kind: "input", type: "text", required: true },
       { name: "date", label: "Data", kind: "input", type: "date", required: true },
       { name: "time", label: "Horário", kind: "input", type: "time", required: true },
+      {
+        name: "recurrence",
+        label: "Recorrência",
+        kind: "select",
+        required: true,
+        options: [
+          { value: "none", label: "Sem recorrência" },
+          { value: "every_15_days", label: "A cada 15 dias" },
+          { value: "every_30_days", label: "A cada 30 dias" },
+          { value: "every_3_months", label: "A cada 3 meses" },
+          { value: "every_6_months", label: "A cada 6 meses" },
+        ],
+      },
       { name: "technician", label: "Técnico responsável", kind: "input", type: "text", required: true },
       { name: "address", label: "Endereço", kind: "input", type: "text", required: true },
       {
@@ -218,11 +257,64 @@ export function RegistrationFormPage({
   formType: RegistrationFormType;
 }) {
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [customersLoading, setCustomersLoading] = useState(false);
+  const [customersError, setCustomersError] = useState("");
+  const [financeKind, setFinanceKind] = useState<"income" | "expense">("income");
   const definition = formDefinitions[formType];
+  const needsCustomers =
+    (formType === "finance" && financeKind === "income") ||
+    formType === "serviceOrder" ||
+    formType === "appointment";
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    if (!needsCustomers) {
+      setCustomers([]);
+      setCustomersError("");
+      setCustomersLoading(false);
+      return;
+    }
+
+    let active = true;
+    setCustomersLoading(true);
+    setCustomersError("");
+    operationsApi
+      .getCustomers()
+      .then((result) => {
+        if (active) setCustomers(result);
+      })
+      .catch((requestError: unknown) => {
+        if (active) setCustomersError(getErrorMessage(requestError));
+      })
+      .finally(() => {
+        if (active) setCustomersLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [formType, needsCustomers]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSubmitted(true);
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    setSubmitting(true);
+    setSubmitted(false);
+    setError("");
+
+    try {
+      await submitRegistration(formType, values);
+      form.reset();
+      setFinanceKind("income");
+      setSubmitted(true);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -247,7 +339,14 @@ export function RegistrationFormPage({
           onChange={() => setSubmitted(false)}
           onSubmit={handleSubmit}
         >
-          {definition.fields.map((field) => {
+          {definition.fields
+            .filter(
+              (field) =>
+                !field.when ||
+                (field.when.field === "kind" &&
+                  field.when.value === financeKind),
+            )
+            .map((field) => {
             const fieldId = `registration-${formType}-${field.name}`;
 
             return (
@@ -255,14 +354,51 @@ export function RegistrationFormPage({
                 <span>{field.label}</span>
                 {field.kind === "select" ? (
                   <select
+                    defaultValue={
+                      formType === "finance" && field.name === "kind"
+                        ? "income"
+                        : formType === "appointment" && field.name === "recurrence"
+                          ? "none"
+                        : undefined
+                    }
                     id={fieldId}
                     name={field.name}
+                    onChange={(event) => {
+                      if (
+                        field.name === "kind" &&
+                        (event.target.value === "income" ||
+                          event.target.value === "expense")
+                      ) {
+                        setFinanceKind(event.target.value);
+                      }
+                    }}
                     required={field.required}
                   >
                     <option value="">Selecione</option>
                     {field.options.map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : field.kind === "customer-select" ? (
+                  <select
+                    defaultValue=""
+                    disabled={customersLoading || customers.length === 0}
+                    id={fieldId}
+                    name={field.name}
+                    required={field.required}
+                  >
+                    <option value="">
+                      {customersLoading
+                        ? "Carregando clientes..."
+                        : customers.length
+                          ? "Selecione um cliente"
+                          : "Cadastre um cliente primeiro"}
+                    </option>
+                    {customers.map((customer) => (
+                      <option key={customer.id} value={customer.id}>
+                        {customer.name}
                       </option>
                     ))}
                   </select>
@@ -289,15 +425,51 @@ export function RegistrationFormPage({
             );
           })}
 
+          {customersError ? (
+            <p className="registration-form__error" role="alert">
+              {customersError}
+            </p>
+          ) : null}
+          {needsCustomers && !customersLoading && customers.length === 0 ? (
+            <p className="registration-form__hint">
+              Cadastre um cliente antes de continuar.{" "}
+              <Link to={COMPANY_ROUTES.customerRegistration}>
+                Abrir cadastro de clientes
+              </Link>
+            </p>
+          ) : null}
+          {error ? (
+            <p className="registration-form__error" role="alert">
+              {error}
+            </p>
+          ) : null}
+
           {submitted ? (
             <p className="registration-form__feedback" role="status">
-              Formulário validado para demonstração. Nenhum dado foi salvo ou
-              enviado; a integração será feita quando houver backend.
+              {formType === "finance" ? (
+                <>
+                  Lançamento salvo. Consulte a{" "}
+                  <Link to={COMPANY_ROUTES.finance}>gestão financeira</Link> ou a{" "}
+                  <Link to={COMPANY_ROUTES.dashboard}>visão geral</Link> para
+                  conferir os indicadores atualizados.
+                </>
+              ) : (
+                "Cadastro salvo com sucesso e vinculado à sua empresa."
+              )}
             </p>
           ) : null}
 
           <div className="registration-form__actions">
-            <Button type="submit">Concluir cadastro</Button>
+            <Button
+              disabled={
+                submitting ||
+                (needsCustomers &&
+                  (customersLoading || customers.length === 0 || Boolean(customersError)))
+              }
+              type="submit"
+            >
+              {submitting ? "Salvando..." : "Concluir cadastro"}
+            </Button>
             <Link
               className="registration-form__cancel"
               to={COMPANY_ROUTES.registrations}
@@ -309,4 +481,154 @@ export function RegistrationFormPage({
       </section>
     </div>
   );
+}
+
+async function submitRegistration(
+  formType: RegistrationFormType,
+  values: FormData,
+) {
+  if (formType === "customer") {
+    await operationsApi.createCustomer({
+      name: formValue(values, "name"),
+      email: formValue(values, "email"),
+      phone: formValue(values, "phone"),
+      document: formValue(values, "document"),
+      address: formValue(values, "address"),
+      number: formValue(values, "number"),
+      neighborhood: formValue(values, "neighborhood"),
+      city: formValue(values, "city"),
+      notes: formValue(values, "notes"),
+    });
+    return;
+  }
+
+  if (formType === "finance") {
+    const input: FinanceEntryInput = {
+      kind: choice(values, "kind", ["income", "expense"], "tipo"),
+      customerId: formValue(values, "customerId") || null,
+      counterparty: formValue(values, "counterparty"),
+      description: formValue(values, "description"),
+      category: choice(
+        values,
+        "category",
+        ["service", "parts", "transport", "utilities", "other"],
+        "categoria",
+      ),
+      amount: Number(formValue(values, "amount")),
+      dueDate: formValue(values, "dueDate"),
+      paymentMethod: optionalChoice(
+        values,
+        "paymentMethod",
+        ["pix", "cash", "card", "transfer", "boleto"],
+        "forma de pagamento",
+      ),
+      serviceOrder: formValue(values, "serviceOrder") || null,
+    };
+    await operationsApi.createFinancialEntry(input);
+    return;
+  }
+
+  if (formType === "serviceOrder") {
+    await operationsApi.createServiceOrder({
+      customerId: formValue(values, "customerId"),
+      phone: formValue(values, "phone"),
+      serviceType: choice(
+        values,
+        "serviceType",
+        ["installation", "preventive", "corrective", "cleaning", "repair"],
+        "tipo de serviço",
+      ),
+      equipment: formValue(values, "equipment"),
+      address: formValue(values, "address"),
+      date: formValue(values, "date"),
+      priority: choice(
+        values,
+        "priority",
+        ["normal", "high", "urgent"],
+        "prioridade",
+      ),
+      problem: formValue(values, "problem"),
+    });
+    return;
+  }
+
+  if (formType === "appointment") {
+    await operationsApi.createAppointment({
+      customerId: formValue(values, "customerId"),
+      service: formValue(values, "service"),
+      date: formValue(values, "date"),
+      time: formValue(values, "time"),
+      recurrence: choice(
+        values,
+        "recurrence",
+        [
+          "none",
+          "every_15_days",
+          "every_30_days",
+          "every_3_months",
+          "every_6_months",
+        ],
+        "recorrência",
+      ),
+      technician: formValue(values, "technician"),
+      address: formValue(values, "address"),
+      notes: formValue(values, "notes"),
+    });
+    return;
+  }
+
+  await operationsApi.createInventoryItem({
+    name: formValue(values, "name"),
+    category: choice(
+      values,
+      "category",
+      ["refrigerant", "electrical", "piping", "insulation", "other"],
+      "categoria",
+    ),
+    unit: choice(
+      values,
+      "unit",
+      ["unit", "meter", "kilogram", "liter"],
+      "unidade",
+    ),
+    quantity: Number(formValue(values, "quantity")),
+    minimum: Number(formValue(values, "minimum")),
+    supplier: formValue(values, "supplier"),
+  });
+}
+
+function formValue(values: FormData, name: string) {
+  const value = values.get(name);
+  return typeof value === "string" ? value : "";
+}
+
+function choice<T extends string>(
+  values: FormData,
+  name: string,
+  options: readonly T[],
+  label: string,
+): T {
+  const value = formValue(values, name);
+  const selected = options.find((option) => option === value);
+  if (!selected) {
+    throw new Error(`Selecione uma opção válida para ${label}.`);
+  }
+  return selected;
+}
+
+function optionalChoice<T extends string>(
+  values: FormData,
+  name: string,
+  options: readonly T[],
+  label: string,
+) {
+  const value = formValue(values, name);
+  return value ? choice(values, name, options, label) : null;
+}
+
+function getErrorMessage(error: unknown) {
+  if (error instanceof ApiError || error instanceof Error) {
+    return error.message;
+  }
+  return "Não foi possível concluir o cadastro.";
 }

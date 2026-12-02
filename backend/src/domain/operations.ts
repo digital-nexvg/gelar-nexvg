@@ -1,0 +1,212 @@
+import { z } from "zod";
+
+const uuidSchema = z.string().uuid();
+const dateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((value) => {
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().startsWith(value);
+  });
+
+export const customerSchema = z.object({
+  id: uuidSchema,
+  companyId: uuidSchema,
+  name: z.string().min(1).max(120),
+  email: z.string().email().max(254).or(z.literal("")),
+  phone: z.string().max(30),
+  document: z.string().max(30),
+  address: z.string().max(160),
+  number: z.string().max(30),
+  neighborhood: z.string().max(100),
+  city: z.string().max(100),
+  notes: z.string().max(1000),
+  createdAt: z.string().datetime(),
+}).strict();
+
+export const createCustomerSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  email: z.string()
+    .trim()
+    .max(254)
+    .refine(
+      (value) => value === "" || z.string().email().safeParse(value).success,
+      "E-mail inválido.",
+    )
+    .optional()
+    .default("")
+    .transform((value) => value.toLowerCase()),
+  phone: z.string().trim().max(30).optional().default(""),
+  document: z.string().trim().max(30).optional().default(""),
+  address: z.string().trim().max(160).optional().default(""),
+  number: z.string().trim().max(30).optional().default(""),
+  neighborhood: z.string().trim().max(100).optional().default(""),
+  city: z.string().trim().max(100).optional().default(""),
+  notes: z.string().trim().max(1000).optional().default(""),
+}).strict();
+
+export const financialEntrySchema = z.object({
+  id: uuidSchema,
+  companyId: uuidSchema,
+  customerId: uuidSchema.nullable(),
+  counterparty: z.string().min(1).max(120),
+  description: z.string().min(2).max(160),
+  kind: z.enum(["income", "expense"]),
+  category: z.enum(["service", "parts", "transport", "utilities", "other"]),
+  status: z.enum(["pending", "paid"]),
+  amount: z.number().positive().max(1_000_000_000),
+  dueDate: dateSchema,
+  paymentMethod: z.enum(["pix", "cash", "card", "transfer", "boleto"]).nullable(),
+  serviceOrder: z.string().max(40).nullable(),
+  createdAt: z.string().datetime(),
+}).strict();
+
+export const createFinancialEntrySchema = z.object({
+  customerId: uuidSchema.nullable().optional(),
+  counterparty: z.string().trim().max(120).optional().default(""),
+  description: z.string().trim().min(2).max(160),
+  kind: z.enum(["income", "expense"]),
+  category: z.enum(["service", "parts", "transport", "utilities", "other"]),
+  amount: z.number().positive().max(1_000_000_000),
+  dueDate: dateSchema,
+  paymentMethod: z.enum(["pix", "cash", "card", "transfer", "boleto"]).nullable().optional(),
+  serviceOrder: z.string().trim().max(40).optional().default(""),
+}).strict().refine(
+  (value) => value.kind === "income"
+    ? typeof value.customerId === "string"
+    : value.counterparty.length > 0,
+  {
+    path: ["customerId"],
+    message: "Selecione um cliente para uma receita ou informe o fornecedor para uma despesa.",
+  },
+);
+
+export const updateFinancialStatusSchema = z.object({
+  status: z.enum(["pending", "paid"]),
+}).strict();
+
+export const serviceOrderSchema = z.object({
+  id: uuidSchema,
+  companyId: uuidSchema,
+  number: z.string().min(1).max(40),
+  customerId: uuidSchema,
+  phone: z.string().min(7).max(30),
+  serviceType: z.enum(["installation", "preventive", "corrective", "cleaning", "repair"]),
+  equipment: z.string().min(2).max(120),
+  address: z.string().min(1).max(200),
+  date: dateSchema,
+  priority: z.enum(["normal", "high", "urgent"]),
+  problem: z.string().min(2).max(2000),
+  status: z.enum(["open", "scheduled", "in_progress", "waiting_parts", "completed", "cancelled"]),
+  createdAt: z.string().datetime(),
+}).strict();
+
+export const updateServiceOrderStatusSchema = z.object({
+  status: z.enum([
+    "open",
+    "scheduled",
+    "in_progress",
+    "waiting_parts",
+    "completed",
+    "cancelled",
+  ]),
+}).strict();
+
+export const createServiceOrderSchema = z.object({
+  customerId: uuidSchema,
+  phone: z.string().trim().min(7).max(30),
+  serviceType: z.enum(["installation", "preventive", "corrective", "cleaning", "repair"]),
+  equipment: z.string().trim().min(2).max(120),
+  address: z.string().trim().min(1).max(200),
+  date: dateSchema,
+  priority: z.enum(["normal", "high", "urgent"]),
+  problem: z.string().trim().min(2).max(2000),
+}).strict();
+
+export const appointmentSchema = z.object({
+  id: uuidSchema,
+  companyId: uuidSchema,
+  customerId: uuidSchema,
+  service: z.string().min(2).max(120),
+  date: dateSchema,
+  time: z.string().regex(/^\d{2}:\d{2}$/),
+  recurrence: z.enum([
+    "none",
+    "every_15_days",
+    "every_30_days",
+    "every_3_months",
+    "every_6_months",
+  ]).default("none"),
+  technician: z.string().min(2).max(120),
+  address: z.string().min(1).max(200),
+  notes: z.string().max(1000),
+  status: z.enum(["scheduled", "confirmed", "in_route", "completed", "cancelled"]),
+  createdAt: z.string().datetime(),
+}).strict();
+
+export const createAppointmentSchema = z.object({
+  customerId: uuidSchema,
+  service: z.string().trim().min(2).max(120),
+  date: dateSchema,
+  time: z.string().regex(/^\d{2}:\d{2}$/),
+  recurrence: z.enum([
+    "none",
+    "every_15_days",
+    "every_30_days",
+    "every_3_months",
+    "every_6_months",
+  ]).optional().default("none"),
+  technician: z.string().trim().min(2).max(120),
+  address: z.string().trim().min(1).max(200),
+  notes: z.string().trim().max(1000).optional().default(""),
+}).strict();
+
+export const inventoryItemSchema = z.object({
+  id: uuidSchema,
+  companyId: uuidSchema,
+  name: z.string().min(2).max(120),
+  category: z.enum(["refrigerant", "electrical", "piping", "insulation", "other"]),
+  unit: z.enum(["unit", "meter", "kilogram", "liter"]),
+  quantity: z.number().min(0).max(1_000_000_000),
+  minimum: z.number().min(0).max(1_000_000_000),
+  supplier: z.string().max(120),
+  createdAt: z.string().datetime(),
+}).strict();
+
+export const createInventoryItemSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  category: z.enum(["refrigerant", "electrical", "piping", "insulation", "other"]),
+  unit: z.enum(["unit", "meter", "kilogram", "liter"]),
+  quantity: z.number().min(0).max(1_000_000_000),
+  minimum: z.number().min(0).max(1_000_000_000),
+  supplier: z.string().trim().max(120).optional().default(""),
+}).strict();
+
+export const inventoryMovementSchema = z.object({
+  id: uuidSchema,
+  companyId: uuidSchema,
+  itemId: uuidSchema,
+  kind: z.enum(["in", "out"]),
+  quantity: z.number().positive().max(1_000_000_000),
+  reference: z.string().min(1).max(160),
+  createdAt: z.string().datetime(),
+}).strict();
+
+export const createInventoryMovementSchema = z.object({
+  kind: z.enum(["in", "out"]),
+  quantity: z.number().positive().max(1_000_000_000),
+  reference: z.string().trim().min(1).max(160),
+}).strict();
+
+export type Customer = z.infer<typeof customerSchema>;
+export type CreateCustomer = z.infer<typeof createCustomerSchema>;
+export type FinancialEntry = z.infer<typeof financialEntrySchema>;
+export type CreateFinancialEntry = z.infer<typeof createFinancialEntrySchema>;
+export type ServiceOrder = z.infer<typeof serviceOrderSchema>;
+export type CreateServiceOrder = z.infer<typeof createServiceOrderSchema>;
+export type Appointment = z.infer<typeof appointmentSchema>;
+export type CreateAppointment = z.infer<typeof createAppointmentSchema>;
+export type InventoryItem = z.infer<typeof inventoryItemSchema>;
+export type CreateInventoryItem = z.infer<typeof createInventoryItemSchema>;
+export type InventoryMovement = z.infer<typeof inventoryMovementSchema>;
+export type CreateInventoryMovement = z.infer<typeof createInventoryMovementSchema>;

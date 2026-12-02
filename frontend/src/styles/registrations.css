@@ -221,6 +221,27 @@
   line-height: 1.55;
 }
 
+.registration-form__error,
+.registration-form__hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+.registration-form__error {
+  color: #a14747;
+}
+
+.registration-form__hint {
+  color: #667984;
+}
+
+.registration-form__hint a {
+  color: var(--company-accent-dark);
+  font-weight: 650;
+}
+
 .registration-form__actions {
   display: flex;
   grid-column: 1 / -1;

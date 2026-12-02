@@ -33,7 +33,8 @@ A NEXVG contará com um ambiente administrativo central para gerenciar empresas,
 - Autenticação independente para administrador e empresas
 - Senhas protegidas com bcrypt
 - Tokens de sessão em cookies HttpOnly
-- Persistência temporária em arquivo JSON local
+- PostgreSQL com um banco central e um banco de operações por empresa
+- Persistência JSON disponível apenas como armazenamento local de desenvolvimento
 
 ### Ferramentas
 
@@ -56,16 +57,30 @@ A NEXVG contará com um ambiente administrativo central para gerenciar empresas,
 
 ## Estrutura atual
 
-O diretório `frontend` contém as telas de entrada, a área administrativa e os módulos do portal da empresa. O menu **Cadastros** reúne formulários demonstrativos para clientes, lançamentos financeiros, ordens de serviço, agendamentos e estoque; esses dados operacionais ainda não são persistidos.
+O diretório `frontend` contém as telas de entrada, a área administrativa e os módulos do portal da empresa. Os formulários e listas do portal estão conectados à API local para clientes, lançamentos financeiros, ordens de serviço, agendamentos e estoque.
 
-O diretório `backend` contém a API local de autenticação e administração de empresas. O arquivo JSON é uma persistência temporária para desenvolvimento: não é apropriado para produção, execução com múltiplos processos ou hospedagem. PostgreSQL, Prisma e hospedagem não estão configurados nesta etapa.
+O diretório `backend` contém a API de autenticação, administração e operações empresariais. Em desenvolvimento sem configuração de banco, os dados continuam no arquivo JSON local. Ao configurar PostgreSQL, a API usa um banco central para administradores, empresas, usuários, sessões e o vínculo de cada empresa com seu banco exclusivo; cada empresa recebe um banco PostgreSQL separado para clientes, financeiro, ordens, agenda e estoque. Todos podem residir no mesmo servidor/cluster PostgreSQL, mas as tabelas operacionais ficam fisicamente separadas por banco.
+
+O roteamento dos dados operacionais usa o `companyId` da sessão validada no backend e o banco associado à empresa no banco central. O frontend não escolhe nem informa o banco de destino.
 
 ### API disponível (`/api/v1`)
 
 - **Administrador:** login, renovação e encerramento de sessão; consulta da sessão; listagem e cadastro de empresas; consulta de usuários; criação de acessos adicionais; bloqueio e desbloqueio de empresas/usuários; redefinição de senha provisória.
-- **Cliente:** login, renovação e encerramento de sessão; consulta da sessão e do perfil; troca obrigatória da senha provisória no primeiro acesso.
+- **Cliente:** login, renovação e encerramento de sessão; consulta da sessão e do perfil; troca obrigatória da senha provisória no primeiro acesso; dashboard; cadastro e listagem de clientes, lançamentos financeiros, ordens de serviço, agendamentos e itens de estoque; atualização de status financeiro/OS; registro e consulta de movimentações de estoque.
 
-As rotas empresariais usam a empresa vinculada à sessão validada no backend. Os módulos financeiros e operacionais ainda não possuem endpoints de persistência.
+As rotas empresariais usam a empresa vinculada à sessão validada no backend. Os registros são isolados por empresa. No cadastro de cliente, somente o nome da empresa é obrigatório; e-mail, telefone, documento e endereço são opcionais. Receitas, ordens e agendamentos precisam ser associados a um cliente cadastrado; o estoque inicial cria uma movimentação de entrada, e o backend impede saídas maiores que o saldo disponível.
+
+Agendamentos aceitam recorrência a cada 15 ou 30 dias, ou 3 ou 6 meses. A regra não tem data final; a API expande as ocorrências numa janela móvel dos próximos 2 meses e oculta da agenda as datas passadas ou além da janela, sem apagar os registros nem armazenar infinitas ocorrências.
+
+Endpoints operacionais do portal empresarial:
+
+- `GET /api/v1/client/dashboard`
+- `GET|POST /api/v1/client/customers`
+- `GET|POST /api/v1/client/financial-entries` e `PATCH /api/v1/client/financial-entries/:entryId/status`
+- `GET|POST /api/v1/client/service-orders` e `PATCH /api/v1/client/service-orders/:orderId/status`
+- `GET|POST /api/v1/client/appointments`
+- `GET|POST /api/v1/client/inventory/items`
+- `GET /api/v1/client/inventory/movements` e `POST /api/v1/client/inventory/items/:itemId/movements`
 
 ## Executar localmente
 
@@ -93,13 +108,42 @@ npm run bootstrap:admin -- admin admin@nexvg.local
 
 Se quiser definir a senha inicial, informe-a temporariamente pela variável `ADMIN_INITIAL_PASSWORD` antes de executar o mesmo comando. O bootstrap não a imprime nem a salva em texto puro; ela é removida do ambiente do processo após a leitura. O limite é 72 bytes.
 
+#### Ativar PostgreSQL e separar os bancos
+
+Crie no PostgreSQL um usuário de aplicação dono do banco central e dos bancos empresariais, além de um usuário de provisionamento com `CREATEDB` e associação ao usuário de aplicação. O usuário de provisionamento não precisa ser superusuário:
+
+```sql
+CREATE ROLE nexvg_app LOGIN PASSWORD 'defina-uma-senha-forte';
+CREATE ROLE nexvg_provisioner LOGIN CREATEDB PASSWORD 'defina-outra-senha-forte';
+GRANT nexvg_app TO nexvg_provisioner;
+CREATE DATABASE nexvg_control OWNER nexvg_app;
+```
+
+Configure as duas URLs no `backend/.env`, codificando caracteres especiais das senhas como URL:
+
+```dotenv
+DATABASE_URL=postgresql://nexvg_app:SENHA@127.0.0.1:5432/nexvg_control
+DATABASE_PROVISIONER_URL=postgresql://nexvg_provisioner:SENHA@127.0.0.1:5432/postgres
+```
+
+Ao iniciar, a API aplica as migrações do banco central. Quando uma empresa é criada no admin, o backend provisiona `tenant_<id-da-empresa>` e aplica o esquema operacional nesse banco antes de concluir o cadastro. Se o provisionamento falhar, o cadastro não é concluído. A aplicação requer que o usuário de provisionamento consiga criar bancos pertencentes ao usuário de aplicação.
+
+Para preservar empresas, acessos, sessões e operações existentes no JSON, pare o backend que usa o arquivo e execute a migração uma vez com as URLs configuradas:
+
+```powershell
+cd backend
+npm run migrate:postgres
+```
+
+A migração é repetível, mantém o arquivo JSON original como cópia e preserva os IDs existentes. Depois de configurar as URLs, inicialize o backend normalmente; ele passará a usar PostgreSQL em vez do JSON. O comando de criação do primeiro administrador também usará o banco selecionado pela configuração.
+
 Inicie a API:
 
 ```powershell
 npm run dev
 ```
 
-O backend usa `backend/data/dev-store.json` por padrão. O arquivo é ignorado pelo Git e deve ser tratado como dado local sensível.
+Sem `DATABASE_URL` e `DATABASE_PROVISIONER_URL`, o backend usa `backend/data/dev-store.json` em desenvolvimento. Esse arquivo é ignorado pelo Git e deve ser tratado como dado local sensível. Em produção, a API exige PostgreSQL e não inicia usando o armazenamento JSON.
 
 ### Frontend
 
@@ -122,11 +166,13 @@ npm run build
 npm run build
 ```
 
+O teste `postgres.integration.test.ts` executa somente quando `NEXVG_POSTGRES_TEST_URL` e `NEXVG_POSTGRES_TEST_PROVISIONER_URL` estão definidos. Use um cluster e banco de teste dedicados: o teste cria e remove bancos empresariais temporários.
+
 ## Status do projeto
 
-Fase atual: autenticação e gestão de empresas funcionais localmente; módulos operacionais do portal ainda demonstrativos. As rotas administrativas e empresariais são separadas, e a empresa do cliente é obtida da sessão validada no backend. O administrador pode cadastrar empresas e acessos, consultar usuários e bloquear ou desbloquear empresas. No primeiro acesso, o cliente deve trocar a senha provisória.
+Fase atual: autenticação, gestão de empresas e fluxos operacionais funcionais localmente; adaptador PostgreSQL, migrações e provisionamento de um banco por empresa implementados. As rotas administrativas e empresariais são separadas, e a empresa do cliente é obtida da sessão validada no backend. O administrador pode cadastrar empresas e acessos, consultar usuários e bloquear ou desbloquear empresas. No primeiro acesso, o cliente deve trocar a senha provisória. Os formulários operacionais atualizam as listas e o dashboard após salvar.
 
-O PostgreSQL/Prisma, recuperação de senha, funções operacionais persistentes, hospedagem e configuração de produção permanecem fora do escopo atual. Não use esta persistência JSON para dados reais de produção.
+O serviço PostgreSQL e as credenciais de conexão precisam ser configurados no ambiente para ativar e validar a persistência SQL. Recuperação de senha e hospedagem continuam fora do escopo atual.
 
 ---
 

@@ -1,0 +1,399 @@
+import { randomUUID } from "node:crypto";
+import { AppError } from "../domain/errors.js";
+import type {
+  CreateAppointment,
+  CreateCustomer,
+  CreateFinancialEntry,
+  CreateInventoryItem,
+  CreateInventoryMovement,
+  CreateServiceOrder,
+  Appointment,
+  FinancialEntry,
+  ServiceOrder,
+} from "../domain/operations.js";
+import type { OperationalRepository } from "../repositories/OperationalRepository.js";
+
+export class OperationalService {
+  constructor(private readonly repository: OperationalRepository) {}
+
+  listCustomers(companyId: string) {
+    return this.repository.listCustomers(companyId);
+  }
+
+  async createCustomer(companyId: string, input: CreateCustomer) {
+    const customer = {
+      id: randomUUID(),
+      companyId,
+      ...input,
+      createdAt: new Date().toISOString(),
+    };
+    await this.repository.createCustomer(customer);
+    return customer;
+  }
+
+  async listFinancialEntries(companyId: string) {
+    const entries = await this.repository.listFinancialEntries(companyId);
+    const today = new Date().toISOString().slice(0, 10);
+    return entries.map((entry) => ({
+      ...entry,
+      status:
+        entry.status === "pending" && entry.dueDate < today
+          ? "overdue" as const
+          : entry.status,
+    }));
+  }
+
+  async createFinancialEntry(
+    companyId: string,
+    input: CreateFinancialEntry,
+  ) {
+    let counterparty = input.counterparty;
+    if (input.kind === "income") {
+      if (!input.customerId) {
+        throw new AppError(
+          400,
+          "CUSTOMER_REQUIRED",
+          "Selecione o cliente para registrar uma receita.",
+        );
+      }
+      const customer = await this.repository.findCustomer(
+        companyId,
+        input.customerId,
+      );
+      if (!customer) {
+        throw new AppError(404, "CUSTOMER_NOT_FOUND", "Cliente não encontrado.");
+      }
+      counterparty = customer.name;
+    }
+
+    const entry: FinancialEntry = {
+      id: randomUUID(),
+      companyId,
+      customerId: input.customerId ?? null,
+      counterparty,
+      description: input.description,
+      kind: input.kind,
+      category: input.category,
+      status: "pending",
+      amount: input.amount,
+      dueDate: input.dueDate,
+      paymentMethod: input.paymentMethod ?? null,
+      serviceOrder: input.serviceOrder || null,
+      createdAt: new Date().toISOString(),
+    };
+    await this.repository.createFinancialEntry(entry);
+    return entry;
+  }
+
+  updateFinancialEntryStatus(
+    companyId: string,
+    entryId: string,
+    status: "pending" | "paid",
+  ) {
+    return this.repository.updateFinancialEntryStatus(companyId, entryId, status);
+  }
+
+  async listServiceOrders(companyId: string) {
+    const [orders, customers] = await Promise.all([
+      this.repository.listServiceOrders(companyId),
+      this.repository.listCustomers(companyId),
+    ]);
+    const names = new Map(customers.map((customer) => [customer.id, customer.name]));
+    return orders.map((order) => ({
+      ...order,
+      customerName: names.get(order.customerId) ?? "Cliente não encontrado",
+    }));
+  }
+
+  async createServiceOrder(companyId: string, input: CreateServiceOrder) {
+    const order: Omit<ServiceOrder, "number"> = {
+      id: randomUUID(),
+      companyId,
+      customerId: input.customerId,
+      phone: input.phone,
+      serviceType: input.serviceType,
+      equipment: input.equipment,
+      address: input.address,
+      date: input.date,
+      priority: input.priority,
+      problem: input.problem,
+      status: "open",
+      createdAt: new Date().toISOString(),
+    };
+    const created = await this.repository.createServiceOrder(order);
+    const customer = await this.repository.findCustomer(
+      companyId,
+      created.customerId,
+    );
+    return {
+      ...created,
+      customerName: customer?.name ?? "Cliente não encontrado",
+    };
+  }
+
+  updateServiceOrderStatus(
+    companyId: string,
+    orderId: string,
+    status: ServiceOrder["status"],
+  ) {
+    return this.repository.updateServiceOrderStatus(companyId, orderId, status);
+  }
+
+  async listAppointments(companyId: string) {
+    const [appointments, customers] = await Promise.all([
+      this.repository.listAppointments(companyId),
+      this.repository.listCustomers(companyId),
+    ]);
+    const names = new Map(customers.map((customer) => [customer.id, customer.name]));
+    return appointments.flatMap((appointment) =>
+      expandAppointment(appointment).map((occurrence) => ({
+        ...occurrence,
+        customerName: names.get(appointment.customerId) ?? "Cliente não encontrado",
+      })),
+    );
+  }
+
+  async createAppointment(companyId: string, input: CreateAppointment) {
+    const appointment = {
+      id: randomUUID(),
+      companyId,
+      ...input,
+      status: "scheduled" as const,
+      createdAt: new Date().toISOString(),
+    };
+    await this.repository.createAppointment(appointment);
+    const customer = await this.repository.findCustomer(
+      companyId,
+      appointment.customerId,
+    );
+    return {
+      ...appointment,
+      customerName: customer?.name ?? "Cliente não encontrado",
+    };
+  }
+
+  async listInventoryItems(companyId: string) {
+    return this.repository.listInventoryItems(companyId);
+  }
+
+  async listInventoryMovements(companyId: string) {
+    const [movements, items] = await Promise.all([
+      this.repository.listInventoryMovements(companyId),
+      this.repository.listInventoryItems(companyId),
+    ]);
+    const names = new Map(items.map((item) => [item.id, item.name]));
+    return movements.map((movement) => ({
+      ...movement,
+      item: names.get(movement.itemId) ?? "Item removido",
+    }));
+  }
+
+  async createInventoryItem(companyId: string, input: CreateInventoryItem) {
+    const item = {
+      id: randomUUID(),
+      companyId,
+      ...input,
+      createdAt: new Date().toISOString(),
+    };
+    const initialMovement =
+      input.quantity > 0
+        ? {
+            id: randomUUID(),
+            companyId,
+            itemId: item.id,
+            kind: "in" as const,
+            quantity: input.quantity,
+            reference: "Estoque inicial",
+            createdAt: item.createdAt,
+          }
+        : undefined;
+    await this.repository.createInventoryItem(item, initialMovement);
+    return item;
+  }
+
+  createInventoryMovement(
+    companyId: string,
+    itemId: string,
+    input: CreateInventoryMovement,
+  ) {
+    return this.repository.createInventoryMovement(companyId, itemId, {
+      id: randomUUID(),
+      companyId,
+      itemId,
+      ...input,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  async getDashboard(companyId: string) {
+    const [
+      customers,
+      entries,
+      orders,
+      appointments,
+      inventoryItems,
+    ] = await Promise.all([
+      this.repository.listCustomers(companyId),
+      this.listFinancialEntries(companyId),
+      this.repository.listServiceOrders(companyId),
+      this.listAppointments(companyId),
+      this.repository.listInventoryItems(companyId),
+    ]);
+    const month = new Date().toISOString().slice(0, 7);
+    const monthlyIncome = sumAmounts(
+      entries.filter(
+        (entry) => entry.kind === "income" && entry.dueDate.startsWith(month),
+      ),
+    );
+    const monthlyExpenses = sumAmounts(
+      entries.filter(
+        (entry) => entry.kind === "expense" && entry.dueDate.startsWith(month),
+      ),
+    );
+    const today = new Date().toISOString().slice(0, 10);
+
+    return {
+      customerCount: customers.length,
+      monthlyIncome,
+      monthlyExpenses,
+      projectedBalance: monthlyIncome - monthlyExpenses,
+      pendingReceivables: sumAmounts(
+        entries.filter(
+          (entry) => entry.kind === "income" && entry.status !== "paid",
+        ),
+      ),
+      openServiceOrders: orders.filter(
+        (order) => !["completed", "cancelled"].includes(order.status),
+      ).length,
+      appointmentsToday: appointments.filter(
+        (appointment) =>
+          appointment.date === today &&
+          !["completed", "cancelled"].includes(appointment.status),
+      ).length,
+      lowStockCount: inventoryItems.filter(
+        (item) => item.quantity <= item.minimum,
+      ).length,
+    };
+  }
+}
+
+function sumAmounts(entries: Array<{ amount: number }>) {
+  return entries.reduce((total, entry) => total + entry.amount, 0);
+}
+
+const recurrenceIntervalDays = {
+  every_15_days: 15,
+  every_30_days: 30,
+} as const;
+
+const recurrenceIntervalMonths = {
+  every_3_months: 3,
+  every_6_months: 6,
+} as const;
+
+const APPOINTMENT_VISIBILITY_MONTHS = 2;
+
+function expandAppointment(appointment: Appointment): Appointment[] {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const todayKey = toDateKey(today);
+  const horizon = addMonthsFromStart(
+    today.getUTCFullYear(),
+    today.getUTCMonth(),
+    today.getUTCDate(),
+    APPOINTMENT_VISIBILITY_MONTHS,
+  );
+  const horizonKey = toDateKey(horizon);
+
+  if (appointment.recurrence === "none") {
+    return appointment.date >= todayKey && appointment.date <= horizonKey
+      ? [appointment]
+      : [];
+  }
+
+  const start = new Date(`${appointment.date}T00:00:00.000Z`);
+  const occurrences: Appointment[] = [];
+
+  if (
+    appointment.recurrence === "every_15_days" ||
+    appointment.recurrence === "every_30_days"
+  ) {
+    const interval = recurrenceIntervalDays[appointment.recurrence];
+    let occurrenceIndex = Math.max(
+      0,
+      Math.ceil((today.getTime() - start.getTime()) / (interval * 86_400_000)),
+    );
+    let occurrenceDate = addDays(start, occurrenceIndex * interval);
+
+    while (occurrenceDate <= horizon) {
+      occurrences.push({
+        ...appointment,
+        id: `${appointment.id}:${toDateKey(occurrenceDate)}`,
+        date: toDateKey(occurrenceDate),
+      });
+      occurrenceIndex += 1;
+      occurrenceDate = addDays(start, occurrenceIndex * interval);
+    }
+    return occurrences;
+  }
+
+  const interval = recurrenceIntervalMonths[appointment.recurrence];
+
+  const startYear = start.getUTCFullYear();
+  const startMonth = start.getUTCMonth();
+  const startDay = start.getUTCDate();
+  const monthDifference =
+    (today.getUTCFullYear() - startYear) * 12 +
+    today.getUTCMonth() -
+    startMonth;
+  let occurrenceIndex = Math.max(0, Math.floor(monthDifference / interval));
+  let occurrenceDate = addMonthsFromStart(
+    startYear,
+    startMonth,
+    startDay,
+    interval * occurrenceIndex,
+  );
+  while (occurrenceDate < today) {
+    occurrenceIndex += 1;
+    occurrenceDate = addMonthsFromStart(
+      startYear,
+      startMonth,
+      startDay,
+      interval * occurrenceIndex,
+    );
+  }
+
+  while (occurrenceDate <= horizon) {
+    occurrences.push({
+      ...appointment,
+      id: `${appointment.id}:${toDateKey(occurrenceDate)}`,
+      date: toDateKey(occurrenceDate),
+    });
+    occurrenceIndex += 1;
+    occurrenceDate = addMonthsFromStart(
+      startYear,
+      startMonth,
+      startDay,
+      interval * occurrenceIndex,
+    );
+  }
+  return occurrences;
+}
+
+function addDays(start: Date, days: number) {
+  const result = new Date(start);
+  result.setUTCDate(result.getUTCDate() + days);
+  return result;
+}
+
+function addMonthsFromStart(year: number, month: number, day: number, offset: number) {
+  const targetMonth = month + offset;
+  const targetYear = year + Math.floor(targetMonth / 12);
+  const normalizedMonth = targetMonth % 12;
+  const lastDay = new Date(Date.UTC(targetYear, normalizedMonth + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(targetYear, normalizedMonth, Math.min(day, lastDay)));
+}
+
+function toDateKey(date: Date) {
+  return date.toISOString().slice(0, 10);
+}

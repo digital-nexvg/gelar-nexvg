@@ -1,0 +1,209 @@
+import type { Pool } from "pg";
+
+type Migration = {
+  version: string;
+  statements: string[];
+};
+
+const controlPlaneMigrations: Migration[] = [
+  {
+    version: "001_control_plane",
+    statements: [
+      `CREATE TABLE admins (
+        id uuid PRIMARY KEY,
+        login text NOT NULL,
+        email text NOT NULL,
+        password_hash text NOT NULL,
+        status text NOT NULL CHECK (status IN ('active', 'blocked')),
+        created_at timestamptz NOT NULL
+      )`,
+      `CREATE UNIQUE INDEX admins_login_unique
+        ON admins (lower(btrim(login)))`,
+      `CREATE UNIQUE INDEX admins_email_unique
+        ON admins (lower(btrim(email)))`,
+      `CREATE TABLE companies (
+        id uuid PRIMARY KEY,
+        name text NOT NULL,
+        email text NOT NULL,
+        status text NOT NULL CHECK (status IN ('active', 'blocked')),
+        database_name text NOT NULL UNIQUE,
+        created_at timestamptz NOT NULL
+      )`,
+      `CREATE TABLE client_users (
+        id uuid PRIMARY KEY,
+        company_id uuid NOT NULL REFERENCES companies(id),
+        login text NOT NULL,
+        email text NOT NULL,
+        password_hash text NOT NULL,
+        status text NOT NULL CHECK (status IN ('active', 'blocked')),
+        must_change_password boolean NOT NULL,
+        created_at timestamptz NOT NULL
+      )`,
+      `CREATE TABLE client_user_identifiers (
+        identifier text PRIMARY KEY,
+        user_id uuid NOT NULL REFERENCES client_users(id) ON DELETE CASCADE
+      )`,
+      `CREATE INDEX client_users_company_id_index
+        ON client_users (company_id)`,
+      `CREATE TABLE auth_sessions (
+        id uuid PRIMARY KEY,
+        principal_type text NOT NULL CHECK (principal_type IN ('admin', 'client')),
+        principal_id uuid NOT NULL,
+        company_id uuid REFERENCES companies(id),
+        refresh_token_hash text NOT NULL UNIQUE,
+        expires_at timestamptz NOT NULL,
+        revoked_at timestamptz,
+        created_at timestamptz NOT NULL,
+        CHECK (
+          (principal_type = 'admin' AND company_id IS NULL) OR
+          (principal_type = 'client' AND company_id IS NOT NULL)
+        )
+      )`,
+      `CREATE INDEX auth_sessions_principal_index
+        ON auth_sessions (principal_type, principal_id)`,
+    ],
+  },
+];
+
+const tenantMigrations: Migration[] = [
+  {
+    version: "001_tenant_operations",
+    statements: [
+      `CREATE TABLE customers (
+        id uuid PRIMARY KEY,
+        name text NOT NULL,
+        email text NOT NULL DEFAULT '',
+        phone text NOT NULL DEFAULT '',
+        document text NOT NULL DEFAULT '',
+        address text NOT NULL DEFAULT '',
+        number text NOT NULL DEFAULT '',
+        neighborhood text NOT NULL DEFAULT '',
+        city text NOT NULL DEFAULT '',
+        notes text NOT NULL DEFAULT '',
+        created_at timestamptz NOT NULL
+      )`,
+      `CREATE UNIQUE INDEX customers_email_unique
+        ON customers (lower(btrim(email))) WHERE email <> ''`,
+      `CREATE UNIQUE INDEX customers_document_unique
+        ON customers (btrim(document)) WHERE document <> ''`,
+      `CREATE TABLE financial_entries (
+        id uuid PRIMARY KEY,
+        customer_id uuid REFERENCES customers(id),
+        counterparty text NOT NULL,
+        description text NOT NULL,
+        kind text NOT NULL CHECK (kind IN ('income', 'expense')),
+        category text NOT NULL CHECK (category IN ('service', 'parts', 'transport', 'utilities', 'other')),
+        status text NOT NULL CHECK (status IN ('pending', 'paid')),
+        amount numeric(14, 2) NOT NULL CHECK (amount > 0),
+        due_date date NOT NULL,
+        payment_method text CHECK (payment_method IN ('pix', 'cash', 'card', 'transfer', 'boleto')),
+        service_order text,
+        created_at timestamptz NOT NULL
+      )`,
+      `CREATE INDEX financial_entries_created_at_index
+        ON financial_entries (created_at DESC)`,
+      `CREATE TABLE service_orders (
+        id uuid PRIMARY KEY,
+        number text NOT NULL UNIQUE,
+        customer_id uuid NOT NULL REFERENCES customers(id),
+        phone text NOT NULL,
+        service_type text NOT NULL CHECK (service_type IN ('installation', 'preventive', 'corrective', 'cleaning', 'repair')),
+        equipment text NOT NULL,
+        address text NOT NULL,
+        date date NOT NULL,
+        priority text NOT NULL CHECK (priority IN ('normal', 'high', 'urgent')),
+        problem text NOT NULL,
+        status text NOT NULL CHECK (status IN ('open', 'scheduled', 'in_progress', 'waiting_parts', 'completed', 'cancelled')),
+        created_at timestamptz NOT NULL
+      )`,
+      `CREATE INDEX service_orders_created_at_index
+        ON service_orders (created_at DESC)`,
+      `CREATE TABLE appointments (
+        id uuid PRIMARY KEY,
+        customer_id uuid NOT NULL REFERENCES customers(id),
+        service text NOT NULL,
+        date date NOT NULL,
+        time text NOT NULL,
+        recurrence text NOT NULL DEFAULT 'none' CHECK (recurrence IN ('none', 'every_15_days', 'every_30_days', 'every_3_months', 'every_6_months')),
+        technician text NOT NULL,
+        address text NOT NULL,
+        notes text NOT NULL DEFAULT '',
+        status text NOT NULL CHECK (status IN ('scheduled', 'confirmed', 'in_route', 'completed', 'cancelled')),
+        created_at timestamptz NOT NULL
+      )`,
+      `CREATE INDEX appointments_date_time_index
+        ON appointments (date, time)`,
+      `CREATE TABLE inventory_items (
+        id uuid PRIMARY KEY,
+        name text NOT NULL,
+        category text NOT NULL CHECK (category IN ('refrigerant', 'electrical', 'piping', 'insulation', 'other')),
+        unit text NOT NULL CHECK (unit IN ('unit', 'meter', 'kilogram', 'liter')),
+        quantity numeric(14, 3) NOT NULL CHECK (quantity >= 0),
+        minimum numeric(14, 3) NOT NULL CHECK (minimum >= 0),
+        supplier text NOT NULL DEFAULT '',
+        created_at timestamptz NOT NULL
+      )`,
+      `CREATE UNIQUE INDEX inventory_items_name_unique
+        ON inventory_items (lower(btrim(name)))`,
+      `CREATE TABLE inventory_movements (
+        id uuid PRIMARY KEY,
+        item_id uuid NOT NULL REFERENCES inventory_items(id),
+        kind text NOT NULL CHECK (kind IN ('in', 'out')),
+        quantity numeric(14, 3) NOT NULL CHECK (quantity > 0),
+        reference text NOT NULL,
+        created_at timestamptz NOT NULL
+      )`,
+      `CREATE INDEX inventory_movements_created_at_index
+        ON inventory_movements (created_at DESC)`,
+    ],
+  },
+];
+
+export async function applyControlPlaneMigrations(pool: Pool) {
+  await applyMigrations(pool, controlPlaneMigrations);
+}
+
+export async function applyTenantMigrations(pool: Pool) {
+  await applyMigrations(pool, tenantMigrations);
+}
+
+async function applyMigrations(pool: Pool, migrations: Migration[]) {
+  await pool.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
+    version text PRIMARY KEY,
+    applied_at timestamptz NOT NULL DEFAULT now()
+  )`);
+
+  for (const migration of migrations) {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(724193811)");
+      const applied = await client.query(
+        "SELECT 1 FROM schema_migrations WHERE version = $1",
+        [migration.version],
+      );
+      if (applied.rowCount === 0) {
+        for (const statement of migration.statements) {
+          await client.query(statement);
+        }
+        await client.query(
+          "INSERT INTO schema_migrations (version) VALUES ($1)",
+          [migration.version],
+        );
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        throw new AggregateError(
+          [error, rollbackError],
+          "A migração e sua reversão falharam.",
+        );
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+}

@@ -144,7 +144,7 @@ export function CompanyLayout() {
           </div>
         </aside>
         <main className="company-main">
-          <Outlet />
+          <Outlet context={sessionUser} />
         </main>
       </div>
     </div>

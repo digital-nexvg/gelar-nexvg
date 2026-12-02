@@ -1,60 +1,128 @@
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useOutletContext } from "react-router-dom";
+import { MetricCard } from "../components/MetricCard";
 import { ModuleIcon } from "../components/ModuleIcon";
 import { PageHeader } from "../components/PageHeader";
+import { ApiError, type CompanySessionUser } from "../services/api";
+import {
+  operationsApi,
+  type Customer,
+  type DashboardSummary,
+} from "../services/operationsApi";
 import { COMPANY_ROUTES } from "../types/navigation";
 
-const modules = [
+const currency = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+
+const modules: Array<{
+  to: string;
+  icon: "finance" | "orders" | "schedule" | "inventory";
+  title: string;
+  description: string;
+  note: (summary: DashboardSummary) => string;
+}> = [
   {
     to: COMPANY_ROUTES.finance,
     icon: "finance" as const,
     title: "Financeiro",
     description: "Acompanhe recebimentos, despesas e fluxo de caixa.",
-    note: "2 contas vencidas no período",
+    note: (summary) => `${currency.format(summary.pendingReceivables)} a receber`,
   },
   {
     to: COMPANY_ROUTES.serviceOrders,
     icon: "orders" as const,
     title: "Ordens de serviço",
     description: "Consulte atendimentos, diagnósticos e serviços da equipe.",
-    note: "4 ordens ativas",
+    note: (summary) => `${summary.openServiceOrders} ordens em aberto`,
   },
   {
     to: COMPANY_ROUTES.schedule,
     icon: "schedule" as const,
     title: "Agendamentos",
     description: "Organize a rotina diária e semanal dos técnicos.",
-    note: "3 visitas programadas hoje",
+    note: (summary) => `${summary.appointmentsToday} atendimentos hoje`,
   },
   {
     to: COMPANY_ROUTES.inventory,
     icon: "inventory" as const,
     title: "Estoque",
     description: "Confira peças, insumos e níveis mínimos de reposição.",
-    note: "2 itens precisam de atenção",
+    note: (summary) => `${summary.lowStockCount} itens abaixo do mínimo`,
   },
 ];
 
-const clients = [
-  "Residencial Parque das Flores",
-  "Loja Estação",
-  "Clínica Vida Nova",
-  "Padaria Trigo Bom",
-  "Empório Central",
-  "Escritório Horizonte",
-  "Academia Movimento",
-  "Residencial Aurora",
-  "Supermercado Ponto Sul",
-  "Condomínio Alameda",
-];
-
 export function CompanyHomePage() {
+  const sessionUser = useOutletContext<CompanySessionUser>();
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([operationsApi.getDashboard(), operationsApi.getCustomers()])
+      .then(([dashboard, companyCustomers]) => {
+        if (active) {
+          setSummary(dashboard);
+          setCustomers(companyCustomers);
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (active) setError(getErrorMessage(requestError));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const todayLabel = new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(new Date());
+
   return (
     <div className="module-page">
       <PageHeader
-        eyebrow="Sexta-feira, 27 de novembro"
-        title="Olá, equipe ClimaSul"
+        eyebrow={todayLabel}
+        title={`Olá, ${sessionUser.company.name}`}
         description="Acompanhe a operação e acesse os módulos de gestão da sua empresa."
       />
+      <section
+        className="metrics-grid metrics-grid--four"
+        aria-label="Resumo financeiro do mês"
+      >
+        <MetricCard
+          label="Receitas no mês"
+          value={summary ? currency.format(summary.monthlyIncome) : "—"}
+          detail="Lançamentos com vencimento neste mês"
+          tone="teal"
+        />
+        <MetricCard
+          label="Despesas no mês"
+          value={summary ? currency.format(summary.monthlyExpenses) : "—"}
+          detail="Contas com vencimento neste mês"
+          tone="amber"
+        />
+        <MetricCard
+          label="Saldo projetado"
+          value={summary ? currency.format(summary.projectedBalance) : "—"}
+          detail="Receitas menos despesas"
+          tone="blue"
+        />
+        <MetricCard
+          label="A receber"
+          value={summary ? currency.format(summary.pendingReceivables) : "—"}
+          detail="Receitas ainda não pagas"
+          tone="rose"
+        />
+      </section>
       <section className="overview-grid" aria-label="Módulos da empresa">
         {modules.map((module) => (
           <Link
@@ -69,7 +137,13 @@ export function CompanyHomePage() {
             <span className="overview-card__description">
               {module.description}
             </span>
-            <span className="overview-card__note">{module.note}</span>
+            <span className="overview-card__note">
+              {summary
+                ? module.note(summary)
+                : loading
+                  ? "Carregando resumo..."
+                  : "Resumo indisponível"}
+            </span>
             <span className="overview-card__arrow" aria-hidden="true">
               →
             </span>
@@ -85,37 +159,74 @@ export function CompanyHomePage() {
             <h2 id="overview-clients-title">Clientes</h2>
             <p>Lista de clientes da empresa</p>
           </div>
-          <span className="panel__count">{clients.length} clientes</span>
+          <div className="overview-clients__actions">
+            <span className="panel__count">
+              {summary?.customerCount ?? customers.length} clientes
+            </span>
+            <Link
+              className="overview-clients__add-link"
+              to={COMPANY_ROUTES.customerRegistration}
+            >
+              Cadastrar
+            </Link>
+          </div>
         </div>
-        <ul className="overview-clients__list">
-          {clients.map((client) => (
-            <li className="overview-clients__item" key={client}>
-              <span className="overview-clients__avatar" aria-hidden="true">
-                {client
-                  .split(" ")
-                  .slice(0, 2)
-                  .map((part) => part.charAt(0))
-                  .join("")
-                  .toUpperCase()}
-              </span>
-              <span className="overview-clients__name">{client}</span>
-            </li>
-          ))}
-        </ul>
+        {loading ? (
+          <p className="overview-clients__message" role="status">
+            Carregando clientes...
+          </p>
+        ) : error ? (
+          <p className="overview-clients__message overview-clients__message--error" role="alert">
+            {error}
+          </p>
+        ) : customers.length ? (
+          <ul className="overview-clients__list">
+            {customers.map((client) => (
+              <li className="overview-clients__item" key={client.id}>
+                <span className="overview-clients__avatar" aria-hidden="true">
+                  {client.name
+                    .split(" ")
+                    .slice(0, 2)
+                    .map((part) => part.charAt(0))
+                    .join("")
+                    .toUpperCase()}
+                </span>
+                <span className="overview-clients__details">
+                  <strong className="overview-clients__name">{client.name}</strong>
+                  <span>{client.email}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="overview-clients__message">
+            Nenhum cliente cadastrado.{" "}
+            <Link to={COMPANY_ROUTES.customerRegistration}>
+              Cadastrar primeiro cliente
+            </Link>
+          </p>
+        )}
         <p className="panel__footnote">
-          Lista demonstrativa; os cadastros ainda não são persistidos no backend.
+          Dados separados por empresa e salvos no armazenamento local de desenvolvimento.
         </p>
       </section>
       <aside className="overview-notice">
         <span className="overview-notice__indicator" />
         <p>
-          <strong>Resumo operacional</strong>
+          <strong>Resumo operacional da empresa</strong>
           <span>
-            Dados demonstrativos para a ClimaSul Refrigeração. Os registros
-            serão conectados à empresa após a integração com o backend.
+            Indicadores atualizados a partir dos cadastros e movimentações da
+            empresa autenticada.
           </span>
         </p>
       </aside>
     </div>
   );
+}
+
+function getErrorMessage(error: unknown) {
+  if (error instanceof ApiError || error instanceof Error) {
+    return error.message;
+  }
+  return "Não foi possível carregar os dados do painel.";
 }

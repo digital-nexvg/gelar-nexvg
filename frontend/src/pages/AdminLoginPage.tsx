@@ -51,9 +51,7 @@ export function AdminLoginPage() {
             </p>
           </div>
           <div className="login-page__note">
-            <span className="login-page__note-icon" aria-hidden="true">
-              N
-            </span>
+            <img className="login-page__note-logo" src="/logo.jpg" alt="" />
             NEXVG Digital Solutions
           </div>
         </section>

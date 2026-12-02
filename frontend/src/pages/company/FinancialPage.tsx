@@ -1,86 +1,16 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { MetricCard } from "../../components/MetricCard";
 import { PageHeader } from "../../components/PageHeader";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { StatusBadge, type StatusValue } from "../../components/StatusBadge";
+import { ApiError } from "../../services/api";
+import {
+  operationsApi,
+  type DashboardSummary,
+  type FinanceEntry,
+} from "../../services/operationsApi";
 
 type FinanceView = "receivables" | "payables" | "cashflow";
-type EntryKind = "Receita" | "Despesa";
-type FinanceStatus = Extract<StatusValue, "Pago" | "Pendente" | "Vencido">;
-
-type FinanceEntry = {
-  date: string;
-  description: string;
-  counterparty: string;
-  serviceOrder?: string;
-  kind: EntryKind;
-  status: FinanceStatus;
-  amount: number;
-};
-
-const entries: FinanceEntry[] = [
-  {
-    date: "27 nov",
-    description: "Manutenção preventiva de equipamentos",
-    counterparty: "Supermercado Ponto Sul",
-    serviceOrder: "OS-2848",
-    kind: "Receita",
-    status: "Pendente",
-    amount: 1850,
-  },
-  {
-    date: "25 nov",
-    description: "Higienização de evaporadoras",
-    counterparty: "Clínica Vida Nova",
-    serviceOrder: "OS-2821",
-    kind: "Receita",
-    status: "Pago",
-    amount: 780,
-  },
-  {
-    date: "17 nov",
-    description: "Reparo em câmara fria comercial",
-    counterparty: "Empório Central",
-    serviceOrder: "OS-2810",
-    kind: "Receita",
-    status: "Vencido",
-    amount: 2430,
-  },
-  {
-    date: "30 nov",
-    description: "Instalação de três evaporadoras",
-    counterparty: "Residencial Aurora",
-    serviceOrder: "OS-2851",
-    kind: "Receita",
-    status: "Pendente",
-    amount: 4900,
-  },
-  {
-    date: "26 nov",
-    description: "Tubos de cobre e isolamento térmico",
-    counterparty: "FrioPeças Distribuidora",
-    kind: "Despesa",
-    status: "Pendente",
-    amount: 1260,
-  },
-  {
-    date: "24 nov",
-    description: "Combustível — equipe técnica",
-    counterparty: "Posto Avenida",
-    kind: "Despesa",
-    status: "Pago",
-    amount: 460,
-  },
-  {
-    date: "19 nov",
-    description: "Disjuntores e cabos elétricos",
-    counterparty: "Elétrica Sul",
-    serviceOrder: "OS-2837",
-    kind: "Despesa",
-    status: "Vencido",
-    amount: 834,
-  },
-];
 
 const financeOptions = [
   { value: "receivables", label: "A receber" },
@@ -93,23 +23,76 @@ const currency = new Intl.NumberFormat("pt-BR", {
   currency: "BRL",
 });
 
+const statusLabels: Record<FinanceEntry["status"], StatusValue> = {
+  paid: "Pago",
+  pending: "Pendente",
+  overdue: "Vencido",
+};
+
+function formatDate(value: string) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "short",
+  }).format(new Date(year, month - 1, day));
+}
+
 export function FinancialPage() {
   const [activeView, setActiveView] = useState<FinanceView>("receivables");
+  const [entries, setEntries] = useState<FinanceEntry[]>([]);
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  const loadData = useCallback(async () => {
+    setError("");
+    try {
+      const [financeEntries, dashboard] = await Promise.all([
+        operationsApi.getFinancialEntries(),
+        operationsApi.getDashboard(),
+      ]);
+      setEntries(financeEntries);
+      setSummary(dashboard);
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
   const visibleEntries =
     activeView === "cashflow"
       ? entries
       : entries.filter((entry) =>
           activeView === "receivables"
-            ? entry.kind === "Receita"
-            : entry.kind === "Despesa",
+            ? entry.kind === "income"
+            : entry.kind === "expense",
         );
+
+  async function markAsPaid(entryId: string) {
+    setUpdatingId(entryId);
+    setError("");
+    try {
+      await operationsApi.updateFinancialEntryStatus(entryId, "paid");
+      await loadData();
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setUpdatingId(null);
+    }
+  }
 
   return (
     <div className="module-page">
       <PageHeader
         eyebrow="Gestão financeira"
         title="Financeiro"
-        description="Visão prática das contas e movimentações da ClimaSul."
+        description="Acompanhe recebimentos, despesas e fluxo de caixa da sua empresa."
         actions={
           <SegmentedControl
             label="Visualização financeira"
@@ -123,20 +106,20 @@ export function FinancialPage() {
       <section className="metrics-grid" aria-label="Resumo financeiro">
         <MetricCard
           label="Receitas no mês"
-          value="R$ 48.920,00"
-          detail="Até 27 de novembro"
+          value={summary ? currency.format(summary.monthlyIncome) : "—"}
+          detail="Conforme vencimento dos lançamentos"
           tone="teal"
         />
         <MetricCard
           label="Despesas no mês"
-          value="R$ 31.450,00"
+          value={summary ? currency.format(summary.monthlyExpenses) : "—"}
           detail="Contas e custos operacionais"
           tone="amber"
         />
         <MetricCard
           label="Saldo projetado"
-          value="R$ 17.470,00"
-          detail="Receitas menos despesas"
+          value={summary ? currency.format(summary.projectedBalance) : "—"}
+          detail="Receitas menos despesas no mês"
           tone="blue"
         />
       </section>
@@ -153,14 +136,19 @@ export function FinancialPage() {
             </h2>
             <p>
               {activeView === "cashflow"
-                ? "Entradas e saídas previstas e realizadas."
-                : "Lançamentos recentes e seus vencimentos."}
+                ? "Entradas e saídas cadastradas."
+                : "Lançamentos e respectivos vencimentos."}
             </p>
           </div>
           <span className="panel__count">
             {visibleEntries.length} lançamentos
           </span>
         </div>
+        {error ? (
+          <p className="module-request-error" role="alert">
+            {error}
+          </p>
+        ) : null}
         <div className="table-scroll">
           <table className="data-table">
             <thead>
@@ -180,16 +168,16 @@ export function FinancialPage() {
             </thead>
             <tbody>
               {visibleEntries.map((entry) => (
-                <tr key={`${entry.date}-${entry.description}`}>
-                  <td className="table-date">{entry.date}</td>
+                <tr key={entry.id}>
+                  <td className="table-date">{formatDate(entry.dueDate)}</td>
                   <td className="table-primary">{entry.description}</td>
                   <td>{entry.counterparty}</td>
                   {activeView === "cashflow" ? (
                     <td>
                       <span
-                        className={`movement-kind movement-kind--${entry.kind === "Receita" ? "in" : "out"}`}
+                        className={`movement-kind movement-kind--${entry.kind === "income" ? "in" : "out"}`}
                       >
-                        {entry.kind}
+                        {entry.kind === "income" ? "Receita" : "Despesa"}
                       </span>
                     </td>
                   ) : null}
@@ -201,26 +189,58 @@ export function FinancialPage() {
                     )}
                   </td>
                   <td>
-                    <StatusBadge status={entry.status} />
+                    <div className="finance-status-cell">
+                      <StatusBadge status={statusLabels[entry.status]} />
+                      {entry.status !== "paid" ? (
+                        <button
+                          className="finance-mark-paid"
+                          disabled={updatingId === entry.id}
+                          onClick={() => void markAsPaid(entry.id)}
+                          type="button"
+                        >
+                          {updatingId === entry.id
+                            ? "Salvando..."
+                            : "Marcar pago"}
+                        </button>
+                      ) : null}
+                    </div>
                   </td>
                   <td
                     className={`data-table__numeric table-amount${
-                      entry.kind === "Despesa" ? " table-amount--out" : ""
+                      entry.kind === "expense" ? " table-amount--out" : ""
                     }`}
                   >
-                    {entry.kind === "Despesa" ? "− " : ""}
+                    {entry.kind === "expense" ? "− " : ""}
                     {currency.format(entry.amount)}
                   </td>
                 </tr>
               ))}
+              {!loading && visibleEntries.length === 0 ? (
+                <tr>
+                  <td className="table-empty" colSpan={activeView === "cashflow" ? 7 : 6}>
+                    Nenhum lançamento neste filtro.
+                  </td>
+                </tr>
+              ) : null}
+              {loading ? (
+                <tr>
+                  <td className="table-empty" colSpan={activeView === "cashflow" ? 7 : 6}>
+                    Carregando lançamentos...
+                  </td>
+                </tr>
+              ) : null}
             </tbody>
           </table>
         </div>
         <p className="panel__footnote">
-          Valores ilustrativos. Os lançamentos poderão ser associados a uma OS
-          quando os dados reais estiverem disponíveis.
+          Lançamentos persistidos no armazenamento local de desenvolvimento.
         </p>
       </section>
     </div>
   );
+}
+
+function getErrorMessage(error: unknown) {
+  if (error instanceof ApiError || error instanceof Error) return error.message;
+  return "Não foi possível carregar os dados financeiros.";
 }

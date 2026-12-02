@@ -1,4 +1,12 @@
 import { z } from "zod";
+import {
+  appointmentSchema,
+  customerSchema,
+  financialEntrySchema,
+  inventoryItemSchema,
+  inventoryMovementSchema,
+  serviceOrderSchema,
+} from "./operations.js";
 
 export const accountStatusSchema = z.enum(["active", "blocked"]);
 
@@ -47,6 +55,12 @@ export const dataStoreSchema = z
     companies: z.array(companySchema),
     users: z.array(companyUserSchema),
     sessions: z.array(authSessionSchema),
+    customers: z.array(customerSchema).default([]),
+    financialEntries: z.array(financialEntrySchema).default([]),
+    serviceOrders: z.array(serviceOrderSchema).default([]),
+    appointments: z.array(appointmentSchema).default([]),
+    inventoryItems: z.array(inventoryItemSchema).default([]),
+    inventoryMovements: z.array(inventoryMovementSchema).default([]),
   })
   .strict();
 
@@ -72,5 +86,11 @@ export function newDataStore(): DataStore {
     companies: [],
     users: [],
     sessions: [],
+    customers: [],
+    financialEntries: [],
+    serviceOrders: [],
+    appointments: [],
+    inventoryItems: [],
+    inventoryMovements: [],
   };
 }

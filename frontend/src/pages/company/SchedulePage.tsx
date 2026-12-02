@@ -1,188 +1,185 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PageHeader } from "../../components/PageHeader";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { StatusBadge, type StatusValue } from "../../components/StatusBadge";
+import { ApiError } from "../../services/api";
+import {
+  operationsApi,
+  type Appointment,
+} from "../../services/operationsApi";
 
-type ScheduleView = "day" | "week";
-type Appointment = {
-  id: string;
-  date: string;
-  time: string;
-  client: string;
-  address: string;
-  technician: string;
-  service: string;
-  status: Extract<StatusValue, "Confirmado" | "Em rota" | "Concluída">;
-};
-
-const appointments: Appointment[] = [
-  {
-    id: "ag-1",
-    date: "2026-11-23",
-    time: "08:00",
-    client: "Residencial Parque das Flores",
-    address: "Rua das Acácias, 142 · Centro",
-    technician: "Ana Souza",
-    service: "Instalação",
-    status: "Concluída",
-  },
-  {
-    id: "ag-2",
-    date: "2026-11-23",
-    time: "13:30",
-    client: "Loja Estação",
-    address: "Av. Brasil, 880 · Vila Nova",
-    technician: "Rafael Costa",
-    service: "Reparo",
-    status: "Concluída",
-  },
-  {
-    id: "ag-3",
-    date: "2026-11-24",
-    time: "09:00",
-    client: "Clínica Vida Nova",
-    address: "Rua XV de Novembro, 510 · Centro",
-    technician: "Marcos Lima",
-    service: "Higienização",
-    status: "Concluída",
-  },
-  {
-    id: "ag-4",
-    date: "2026-11-24",
-    time: "14:00",
-    client: "Padaria Trigo Bom",
-    address: "Rua Paraná, 36 · Jardim América",
-    technician: "Ana Souza",
-    service: "Manutenção preventiva",
-    status: "Concluída",
-  },
-  {
-    id: "ag-5",
-    date: "2026-11-25",
-    time: "08:30",
-    client: "Empório Central",
-    address: "Av. Independência, 1040 · Centro",
-    technician: "Rafael Costa",
-    service: "Manutenção corretiva",
-    status: "Concluída",
-  },
-  {
-    id: "ag-6",
-    date: "2026-11-25",
-    time: "15:00",
-    client: "Escritório Horizonte",
-    address: "Rua do Comércio, 215 · Alto da Serra",
-    technician: "Marcos Lima",
-    service: "Reparo",
-    status: "Concluída",
-  },
-  {
-    id: "ag-7",
-    date: "2026-11-26",
-    time: "09:00",
-    client: "Academia Movimento",
-    address: "Av. das Torres, 755 · Jardim",
-    technician: "Ana Souza",
-    service: "Manutenção preventiva",
-    status: "Concluída",
-  },
-  {
-    id: "ag-8",
-    date: "2026-11-26",
-    time: "13:00",
-    client: "Padaria Trigo Bom",
-    address: "Rua Paraná, 36 · Jardim América",
-    technician: "Rafael Costa",
-    service: "Manutenção corretiva",
-    status: "Concluída",
-  },
-  {
-    id: "ag-9",
-    date: "2026-11-27",
-    time: "08:00",
-    client: "Residencial Aurora",
-    address: "Rua das Palmeiras, 420 · Centro",
-    technician: "Ana Souza",
-    service: "Instalação",
-    status: "Confirmado",
-  },
-  {
-    id: "ag-10",
-    date: "2026-11-27",
-    time: "10:30",
-    client: "Padaria Trigo Bom",
-    address: "Rua Paraná, 36 · Jardim América",
-    technician: "Rafael Costa",
-    service: "Manutenção corretiva",
-    status: "Em rota",
-  },
-  {
-    id: "ag-11",
-    date: "2026-11-27",
-    time: "14:00",
-    client: "Supermercado Ponto Sul",
-    address: "Av. Independência, 1820 · Centro",
-    technician: "Marcos Lima",
-    service: "Manutenção preventiva",
-    status: "Confirmado",
-  },
-  {
-    id: "ag-12",
-    date: "2026-11-28",
-    time: "09:00",
-    client: "Condomínio Alameda",
-    address: "Rua dos Ipês, 75 · Jardim América",
-    technician: "Ana Souza",
-    service: "Higienização",
-    status: "Confirmado",
-  },
-];
-
-const weekDays = [
-  { date: "2026-11-23", day: "SEG", number: "23" },
-  { date: "2026-11-24", day: "TER", number: "24" },
-  { date: "2026-11-25", day: "QUA", number: "25" },
-  { date: "2026-11-26", day: "QUI", number: "26" },
-  { date: "2026-11-27", day: "SEX", number: "27" },
-];
+type ScheduleView = "upcoming" | "day" | "week";
 
 const scheduleOptions = [
+  { value: "upcoming", label: "Próximos" },
   { value: "day", label: "Dia" },
   { value: "week", label: "Semana" },
 ] as const;
 
-const dailyAppointments = appointments.filter(
-  (appointment) => appointment.date === "2026-11-27",
-);
+const statusLabels: Record<Appointment["status"], StatusValue> = {
+  scheduled: "Agendada",
+  confirmed: "Confirmado",
+  in_route: "Em rota",
+  completed: "Concluída",
+  cancelled: "Cancelada",
+};
 
-function AppointmentCard({ appointment }: { appointment: Appointment }) {
+function toDateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function formatLongDate(value: string) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(new Date(year, month - 1, day));
+}
+
+function formatShortDate(value: string) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "numeric",
+    month: "short",
+  }).format(new Date(year, month - 1, day));
+}
+
+function AppointmentCard({
+  appointment,
+  showDate = false,
+}: {
+  appointment: Appointment;
+  showDate?: boolean;
+}) {
   return (
     <article className="appointment-card">
-      <div className="appointment-card__time">{appointment.time}</div>
+      <div className="appointment-card__time">
+        {appointment.time}
+        {showDate ? (
+          <span className="appointment-card__date">
+            {formatShortDate(appointment.date)}
+          </span>
+        ) : null}
+      </div>
       <div className="appointment-card__content">
         <div className="appointment-card__topline">
-          <h3>{appointment.client}</h3>
-          <StatusBadge status={appointment.status} />
+          <h3>{appointment.customerName}</h3>
+          <StatusBadge status={statusLabels[appointment.status]} />
         </div>
         <p>{appointment.service}</p>
         <div className="appointment-card__details">
           <span>{appointment.address}</span>
           <span>Técnico: {appointment.technician}</span>
+          {appointment.recurrence !== "none" ? (
+            <span>{recurrenceLabel(appointment.recurrence)}</span>
+          ) : null}
         </div>
+        {appointment.notes ? <p>{appointment.notes}</p> : null}
       </div>
     </article>
   );
 }
 
 export function SchedulePage() {
-  const [activeView, setActiveView] = useState<ScheduleView>("day");
+  const [activeView, setActiveView] = useState<ScheduleView>("upcoming");
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    let midnightRefresh: number;
+
+    async function loadAppointments() {
+      try {
+        const result = await operationsApi.getAppointments();
+        if (active) {
+          setAppointments(result);
+          setError("");
+        }
+      } catch (requestError) {
+        if (active) setError(getErrorMessage(requestError));
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    function scheduleMidnightRefresh() {
+      const now = new Date();
+      const nextMidnight = new Date(now);
+      nextMidnight.setHours(24, 0, 0, 0);
+      midnightRefresh = window.setTimeout(() => {
+        void loadAppointments().finally(() => {
+          if (active) scheduleMidnightRefresh();
+        });
+      }, nextMidnight.getTime() - now.getTime());
+    }
+
+    function refreshWhenVisible() {
+      if (document.visibilityState === "visible") {
+        void loadAppointments();
+      }
+    }
+
+    void loadAppointments();
+    scheduleMidnightRefresh();
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+
+    return () => {
+      active = false;
+      window.clearTimeout(midnightRefresh);
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, []);
+
+  const today = toDateKey(new Date());
+  const todayAppointments = appointments
+    .filter((appointment) => appointment.date === today)
+    .sort((left, right) => left.time.localeCompare(right.time));
+  const upcomingAppointments = appointments
+    .filter((appointment) => appointment.date >= today)
+    .sort(
+      (left, right) =>
+        left.date.localeCompare(right.date) ||
+        left.time.localeCompare(right.time),
+    );
+  const weekStart = new Date();
+  weekStart.setHours(0, 0, 0, 0);
+  const dayOfWeek = weekStart.getDay();
+  weekStart.setDate(weekStart.getDate() - (dayOfWeek === 0 ? 6 : dayOfWeek - 1));
+  const weekDays = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(weekStart);
+    date.setDate(weekStart.getDate() + index);
+    return {
+      date: toDateKey(date),
+      label: new Intl.DateTimeFormat("pt-BR", { weekday: "short" })
+        .format(date)
+        .replace(".", "")
+        .toUpperCase(),
+      number: String(date.getDate()),
+      month: new Intl.DateTimeFormat("pt-BR", { month: "short" }).format(date),
+    };
+  });
+  const weekAppointments = appointments
+    .filter(
+      (appointment) =>
+        appointment.date >= weekDays[0].date &&
+        appointment.date <= weekDays[weekDays.length - 1].date,
+    )
+    .sort((left, right) => left.date.localeCompare(right.date) || left.time.localeCompare(right.time));
 
   return (
     <div className="module-page">
       <PageHeader
         eyebrow="Rotina da equipe"
         title="Agendamentos"
-        description="Atendimentos programados e distribuição dos técnicos."
+        description="Acompanhe os próximos atendimentos ou filtre por dia e semana."
         actions={
           <SegmentedControl
             label="Visualização dos agendamentos"
@@ -196,65 +193,114 @@ export function SchedulePage() {
         <div className="panel__heading">
           <div>
             <h2>
-              {activeView === "day"
-                ? "Sexta-feira, 27 de novembro"
-                : "Semana de 23 a 27 de novembro"}
+              {activeView === "upcoming"
+                ? "Próximos atendimentos"
+                : activeView === "day"
+                  ? formatLongDate(today)
+                  : `Semana de ${formatShortDate(weekDays[0].date)} a ${formatShortDate(weekDays[6].date)}`}
             </h2>
             <p>
-              {activeView === "day"
-                ? `${dailyAppointments.length} atendimentos na agenda de hoje`
-                : "Agenda da equipe · 2026"}
+              {activeView === "upcoming"
+                ? `${upcomingAppointments.length} atendimentos futuros`
+                : activeView === "day"
+                  ? `${todayAppointments.length} atendimentos na agenda de hoje`
+                  : `${weekAppointments.length} atendimentos nesta semana`}
             </p>
           </div>
           <span className="schedule-panel__timezone">Horário local</span>
         </div>
 
-        {activeView === "day" ? (
-          <div className="daily-agenda">
-            {dailyAppointments.map((appointment) => (
-              <AppointmentCard
-                appointment={appointment}
-                key={appointment.id}
-              />
-            ))}
+        {error ? <p className="module-request-error" role="alert">{error}</p> : null}
+        {loading ? <p className="table-empty" role="status">Carregando agenda...</p> : null}
+        {!loading && !error && activeView === "upcoming" ? (
+          upcomingAppointments.length ? (
+            <div className="daily-agenda">
+              {upcomingAppointments.map((appointment) => (
+                <AppointmentCard
+                  appointment={appointment}
+                  key={appointment.id}
+                  showDate
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="table-empty">Nenhum agendamento futuro encontrado.</p>
+          )
+        ) : null}
+        {!loading && !error && activeView === "day" ? (
+          todayAppointments.length ? (
+            <div className="daily-agenda">
+              {todayAppointments.map((appointment) => (
+                <AppointmentCard appointment={appointment} key={appointment.id} />
+              ))}
+            </div>
+          ) : (
+            <p className="table-empty">Nenhum atendimento agendado para hoje.</p>
+          )
+        ) : null}
+        {!loading && !error && activeView === "week" ? (
+          <div className="week-board-scroll">
+            <div className="week-board">
+              {weekDays.map((day) => {
+                const dayAppointments = weekAppointments.filter(
+                  (appointment) => appointment.date === day.date,
+                );
+                return (
+                  <section
+                    className={`week-column${day.date === today ? " week-column--today" : ""}`}
+                    key={day.date}
+                  >
+                    <header className="week-column__heading">
+                      <span>{day.label}</span>
+                      <strong>{day.number}</strong>
+                      <span>{day.month}</span>
+                    </header>
+                    <div className="week-column__events">
+                      {dayAppointments.map((appointment) => (
+                        <article className="week-event" key={appointment.id}>
+                          <time>{appointment.time}</time>
+                          <strong>{appointment.customerName}</strong>
+                          <span>{appointment.service}</span>
+                          <span className="week-event__technician">
+                            {appointment.technician}
+                          </span>
+                          {appointment.recurrence !== "none" ? (
+                            <span>{recurrenceLabel(appointment.recurrence)}</span>
+                          ) : null}
+                          <StatusBadge status={statusLabels[appointment.status]} />
+                        </article>
+                      ))}
+                      {dayAppointments.length === 0 ? (
+                        <span className="week-column__empty">Sem atendimentos</span>
+                      ) : null}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
           </div>
-        ) : (
-          <div className="week-board">
-            {weekDays.map((day) => {
-              const dayAppointments = appointments.filter(
-                (appointment) => appointment.date === day.date,
-              );
-              return (
-                <section className="week-column" key={day.date}>
-                  <header className="week-column__heading">
-                    <span>{day.day}</span>
-                    <strong>{day.number}</strong>
-                  </header>
-                  <div className="week-column__events">
-                    {dayAppointments.map((appointment) => (
-                      <article
-                        className="week-event"
-                        key={appointment.id}
-                      >
-                        <time>{appointment.time}</time>
-                        <strong>{appointment.client}</strong>
-                        <span>{appointment.service}</span>
-                        <span className="week-event__technician">
-                          {appointment.technician}
-                        </span>
-                        <StatusBadge status={appointment.status} />
-                      </article>
-                    ))}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
-        )}
+        ) : null}
         <p className="panel__footnote">
-          Endereços e responsáveis são dados demonstrativos da equipe técnica.
+          A agenda mostra os próximos dois meses. Os registros continuam salvos,
+          mesmo quando ficam fora dessa janela.
         </p>
       </section>
     </div>
   );
+}
+
+function getErrorMessage(error: unknown) {
+  if (error instanceof ApiError || error instanceof Error) return error.message;
+  return "Não foi possível carregar os agendamentos.";
+}
+
+function recurrenceLabel(recurrence: Appointment["recurrence"]) {
+  if (recurrence === "none") return "";
+  const labels: Record<Exclude<Appointment["recurrence"], "none">, string> = {
+    every_15_days: "A cada 15 dias",
+    every_30_days: "A cada 30 dias",
+    every_3_months: "A cada 3 meses",
+    every_6_months: "A cada 6 meses",
+  };
+  return labels[recurrence];
 }
