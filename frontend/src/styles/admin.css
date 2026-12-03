@@ -268,6 +268,7 @@
 }
 
 .admin-table-wrap {
+  contain: paint;
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;
@@ -598,7 +599,7 @@
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 760px) {
   .workspace-layout--admin {
     overflow-x: hidden;
     overflow-x: clip;
