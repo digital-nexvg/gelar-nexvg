@@ -44,13 +44,18 @@ export function SessionGuard({
     };
   }, [audience, checkKey]);
 
-  const loading = sessionCheck?.key !== checkKey;
+  const loading =
+    !sessionCheck || !sessionCheck.key.startsWith(`${audience}:`);
   const user = loading ? null : sessionCheck?.user ?? null;
 
   if (loading) {
     return (
-      <div className="session-loading" role="status">
-        Verificando acesso...
+      <div
+        aria-label="Carregando acesso"
+        className="session-loading"
+        role="status"
+      >
+        <span aria-hidden="true" className="session-loading__spinner" />
       </div>
     );
   }

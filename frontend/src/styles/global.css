@@ -12,6 +12,29 @@ body {
   line-height: 1.6;
 }
 
+.session-loading {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  place-items: center;
+  background: var(--color-page);
+}
+
+.session-loading__spinner {
+  width: 2.5rem;
+  aspect-ratio: 1;
+  border: 3px solid rgb(8 126 139 / 16%);
+  border-top-color: var(--color-brand);
+  border-radius: 50%;
+  animation: session-loading-spin 0.75s linear infinite;
+}
+
+@keyframes session-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 button,
 a {
   font: inherit;
@@ -493,5 +516,11 @@ a {
   .login-footer {
     flex-direction: column;
     gap: 0.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-loading__spinner {
+    animation: none;
   }
 }
