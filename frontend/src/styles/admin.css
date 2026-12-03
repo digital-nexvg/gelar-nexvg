@@ -4,6 +4,10 @@
   --color-brand-soft: #e9eef9;
 }
 
+.workspace-layout--admin .workspace-main {
+  min-width: 0;
+}
+
 .admin-header__actions {
   display: flex;
   align-items: center;
@@ -595,6 +599,21 @@
 }
 
 @media (max-width: 560px) {
+  .workspace-layout--admin {
+    overflow-x: hidden;
+    overflow-x: clip;
+  }
+
+  .admin-header__actions {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .admin-header__actions .area-label {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
   .admin-stats {
     grid-template-columns: minmax(0, 1fr);
   }
