@@ -1,6 +1,6 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { hashPassword } from "../auth/passwords.js";
+import { createInitialAdminIfMissing } from "../auth/initialAdmin.js";
 import { createRepository } from "../repositories/createRepository.js";
 
 const login = z.string().trim().min(3).max(80).parse(
@@ -34,13 +34,10 @@ async function bootstrapAdmin() {
     }
 
     const password = initialPassword ?? randomBytes(24).toString("base64url");
-    await repository.createAdmin({
-      id: randomUUID(),
+    await createInitialAdminIfMissing(repository, {
       login,
       email,
-      passwordHash: await hashPassword(password),
-      status: "active",
-      createdAt: new Date().toISOString(),
+      password,
     });
 
     console.info(`Administrador criado para ${login}.`);

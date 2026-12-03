@@ -4,12 +4,22 @@ import { z } from "zod";
 
 const environmentSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  HOST: z.string().default("127.0.0.1"),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  HOST: z.string().optional(),
+  PORT: z.coerce.number().int().min(1).max(65535).optional(),
   JWT_SECRET: z.string().min(32, "JWT_SECRET deve conter pelo menos 32 caracteres."),
   DATA_FILE: z.string().default("data/dev-store.json"),
   DATABASE_URL: z.string().min(1).optional(),
   DATABASE_PROVISIONER_URL: z.string().min(1).optional(),
+  ADMIN_INITIAL_LOGIN: z.string().trim().min(3).max(80).optional(),
+  ADMIN_INITIAL_EMAIL: z.string().email().optional(),
+  ADMIN_INITIAL_PASSWORD: z
+    .string()
+    .min(1)
+    .max(72)
+    .refine((value) => Buffer.byteLength(value, "utf8") <= 72, {
+      message: "A senha inicial não pode exceder 72 bytes.",
+    })
+    .optional(),
   COOKIE_SECURE: z
     .string()
     .default("false")
@@ -36,6 +46,21 @@ const environmentSchema = z.object({
       message: "O PostgreSQL deve ser configurado para executar em produção.",
     });
   }
+  const hasInitialAdminConfig =
+    value.ADMIN_INITIAL_LOGIN !== undefined ||
+    value.ADMIN_INITIAL_EMAIL !== undefined ||
+    value.ADMIN_INITIAL_PASSWORD !== undefined;
+  if (
+    hasInitialAdminConfig &&
+    (!value.ADMIN_INITIAL_LOGIN || !value.ADMIN_INITIAL_PASSWORD)
+  ) {
+    context.addIssue({
+      code: "custom",
+      path: ["ADMIN_INITIAL_PASSWORD"],
+      message:
+        "ADMIN_INITIAL_LOGIN e ADMIN_INITIAL_PASSWORD devem ser configurados juntos.",
+    });
+  }
 });
 
 const parsedEnvironment = environmentSchema.safeParse(process.env);
@@ -47,5 +72,15 @@ if (!parsedEnvironment.success) {
   );
 }
 
-export const env = parsedEnvironment.data;
+export const env = {
+  ...parsedEnvironment.data,
+  HOST:
+    parsedEnvironment.data.HOST ??
+    (parsedEnvironment.data.NODE_ENV === "production"
+      ? "0.0.0.0"
+      : "127.0.0.1"),
+  PORT:
+    parsedEnvironment.data.PORT ??
+    (parsedEnvironment.data.NODE_ENV === "production" ? 8080 : 3001),
+};
 export const dataFilePath = path.resolve(process.cwd(), env.DATA_FILE);

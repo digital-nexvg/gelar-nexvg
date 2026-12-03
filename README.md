@@ -137,6 +137,8 @@ npm run migrate:postgres
 
 A migração é repetível, mantém o arquivo JSON original como cópia e preserva os IDs existentes. Depois de configurar as URLs, inicialize o backend normalmente; ele passará a usar PostgreSQL em vez do JSON. O comando de criação do primeiro administrador também usará o banco selecionado pela configuração.
 
+Para criar o primeiro administrador diretamente no Railway sem executar o CLI, configure `ADMIN_INITIAL_LOGIN`, `ADMIN_INITIAL_PASSWORD` e, opcionalmente, `ADMIN_INITIAL_EMAIL` no serviço do backend. No próximo início, a API cria esse administrador somente se ainda não houver nenhum. Depois de confirmar a criação, remova essas variáveis do Railway; a conta permanece no banco e pode ser usada normalmente no portal.
+
 Inicie a API:
 
 ```powershell
@@ -144,6 +146,8 @@ npm run dev
 ```
 
 Sem `DATABASE_URL` e `DATABASE_PROVISIONER_URL`, o backend usa `backend/data/dev-store.json` em desenvolvimento. Esse arquivo é ignorado pelo Git e deve ser tratado como dado local sensível. Em produção, a API exige PostgreSQL e não inicia usando o armazenamento JSON.
+
+Em produção, se `HOST` e `PORT` não forem definidos pelo ambiente, a API escuta em `0.0.0.0:8080`, compatível com o proxy de deploy do Railway. Em desenvolvimento, os padrões continuam sendo `127.0.0.1:3001`.
 
 ### Frontend
 
