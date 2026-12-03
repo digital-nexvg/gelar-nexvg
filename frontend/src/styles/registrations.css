@@ -13,25 +13,6 @@
   flex: 1;
 }
 
-.company-nav__toggle {
-  display: grid;
-  width: 2rem;
-  min-height: 2.45rem;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 0;
-  border-radius: 0.5rem;
-  color: #647986;
-  background: transparent;
-  cursor: pointer;
-  font-size: 1rem;
-}
-
-.company-nav__toggle:hover {
-  color: var(--company-accent-dark);
-  background: #f0f7f7;
-}
-
 .company-nav__submenu {
   display: grid;
   gap: 0.1rem;
@@ -133,16 +114,6 @@
   top: 1.1rem;
   right: 1.1rem;
   color: #8ca0aa;
-}
-
-.registration-demo-note {
-  padding: 0.8rem 1rem;
-  border: 1px solid #e8e4d7;
-  border-radius: 0.65rem;
-  color: #756947;
-  background: #fbf9f2;
-  font-size: 0.78rem;
-  line-height: 1.55;
 }
 
 .registration-back-link {
@@ -259,7 +230,6 @@
 .registration-option:focus-visible,
 .registration-back-link:focus-visible,
 .registration-form__cancel:focus-visible,
-.company-nav__toggle:focus-visible,
 .company-nav__sublink:focus-visible {
   outline: 3px solid #65b9c1;
   outline-offset: 3px;
@@ -280,7 +250,7 @@
     min-height: 2.55rem;
     flex: 0 0 auto;
     gap: 0.5rem;
-    padding-inline: 0.7rem 0.35rem;
+    padding-inline: 0.7rem;
     border: 1px solid var(--company-line);
     background: #fff;
     font-size: 0.76rem;
@@ -289,13 +259,6 @@
   .company-nav__registration-top .company-nav__link.is-active {
     border-color: #c9e2e4;
     background: var(--company-accent-soft);
-  }
-
-  .company-nav__toggle {
-    width: 1.85rem;
-    min-height: 2.55rem;
-    border: 1px solid var(--company-line);
-    background: #fff;
   }
 
   .company-nav__submenu {

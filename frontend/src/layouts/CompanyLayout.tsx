@@ -24,8 +24,8 @@ export function CompanyLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const sessionUser = useOutletContext<CompanySessionUser>();
-  const [registrationsOpen, setRegistrationsOpen] = useState(() =>
-    location.pathname.startsWith(COMPANY_ROUTES.registrations),
+  const registrationsOpen = location.pathname.startsWith(
+    COMPANY_ROUTES.registrations,
   );
   const [logoutError, setLogoutError] = useState("");
 
@@ -84,29 +84,11 @@ export function CompanyLayout() {
                     `company-nav__link${isActive ? " is-active" : ""}`
                   }
                   end
-                  onClick={() => setRegistrationsOpen(true)}
                   to={COMPANY_ROUTES.registrations}
                 >
                   <ModuleIcon name="registration" />
                   <span>Cadastros</span>
                 </NavLink>
-                <button
-                  aria-expanded={registrationsOpen}
-                  aria-label={
-                    registrationsOpen
-                      ? "Recolher opções de cadastro"
-                      : "Mostrar opções de cadastro"
-                  }
-                  className="company-nav__toggle"
-                  onClick={() =>
-                    setRegistrationsOpen((isOpen) => !isOpen)
-                  }
-                  type="button"
-                >
-                  <span aria-hidden="true">
-                    {registrationsOpen ? "−" : "+"}
-                  </span>
-                </button>
               </div>
               {registrationsOpen ? (
                 <div className="company-nav__submenu">

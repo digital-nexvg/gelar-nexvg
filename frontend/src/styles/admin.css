@@ -13,6 +13,7 @@
 .admin-dashboard {
   display: grid;
   width: 100%;
+  min-width: 0;
   align-content: start;
   gap: 1.35rem;
 }
@@ -263,6 +264,8 @@
 }
 
 .admin-table-wrap {
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
   margin-top: 0.75rem;
 }
