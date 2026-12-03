@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f4f7fb" />
     <link rel="icon" type="image/webp" href="/favicon.webp" />
-    <link rel="manifest" href="/manifest.webmanifest" />
     <link
       rel="apple-touch-icon"
       sizes="180x180"
@@ -20,6 +19,27 @@
       content="Acesse a área do cliente Gelar NexVG, plataforma de gestão para empresas de climatização e refrigeração."
     />
     <title>Gelar NexVG</title>
+    <script>
+      const isAdminPath =
+        window.location.pathname === "/admin" ||
+        window.location.pathname.startsWith("/admin/");
+      const manifestLink = document.createElement("link");
+      manifestLink.rel = "manifest";
+      manifestLink.href = isAdminPath
+        ? "/admin-manifest.webmanifest"
+        : "/manifest.webmanifest";
+      document.head.append(manifestLink);
+
+      if (isAdminPath) {
+        document.title = "Gelar NexVG Admin";
+        const appTitle = document.querySelector(
+          'meta[name="apple-mobile-web-app-title"]',
+        );
+        if (appTitle) {
+          appTitle.content = "Gelar NexVG Admin";
+        }
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

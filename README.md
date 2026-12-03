@@ -161,7 +161,7 @@ O proxy de desenvolvimento encaminha `/api` do Vite para `http://127.0.0.1:3001`
 
 ### Atalho na tela inicial
 
-O frontend inclui um manifest de aplicativo e ícones derivados do favicon. No iPhone, abra o endereço publicado no Safari, toque em **Compartilhar** e escolha **Adicionar à Tela de Início**. No Android, abra no Chrome e escolha **Instalar app** ou **Adicionar à tela inicial** no menu. O atalho abre diretamente no login dos clientes.
+O frontend inclui manifests e ícones derivados do favicon. No iPhone, abra no Safari o endereço que deseja salvar, toque em **Compartilhar** e escolha **Adicionar à Tela de Início**. Para o portal administrativo, use `/admin/login`; para os clientes, use `/login`. No Android, use **Instalar app** ou **Adicionar à tela inicial** no menu do Chrome. Se um atalho antigo abrir na área errada, remova-o e crie-o novamente a partir do endereço desejado.
 
 ### Verificações
 
