@@ -401,6 +401,10 @@ a {
 }
 
 @media (max-width: 850px) {
+  .login-form__field input:not([type="checkbox"]) {
+    font-size: 16px;
+  }
+
   .login-page {
     width: min(100% - 2.5rem, 34rem);
     min-height: auto;
