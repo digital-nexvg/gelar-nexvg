@@ -72,6 +72,16 @@ export class JsonIdentityRepository implements ApplicationRepository {
     return (await this.readStore()).users.find((user) => user.id === id);
   }
 
+  async updateClientLastSeen(id: string, lastSeenAt: string) {
+    await this.mutate((store) => {
+      const user = store.users.find((item) => item.id === id);
+      if (!user) {
+        throw new AppError(404, "USER_NOT_FOUND", "Usuário não encontrado.");
+      }
+      user.lastSeenAt = lastSeenAt;
+    });
+  }
+
   async createCompanyWithOwner(company: Company, user: CompanyUser) {
     await this.mutate((store) => {
       assertUniqueClientIdentity(store, user);
@@ -114,6 +124,45 @@ export class JsonIdentityRepository implements ApplicationRepository {
       if (status === "blocked") {
         revokeCompanySessions(store, id, new Date().toISOString());
       }
+    });
+  }
+
+  async deleteCompany(id: string) {
+    await this.mutate((store) => {
+      if (!store.companies.some((company) => company.id === id)) {
+        throw new AppError(404, "COMPANY_NOT_FOUND", "Empresa não encontrada.");
+      }
+
+      const userIds = new Set(
+        store.users
+          .filter((user) => user.companyId === id)
+          .map((user) => user.id),
+      );
+      store.companies = store.companies.filter((company) => company.id !== id);
+      store.users = store.users.filter((user) => user.companyId !== id);
+      store.sessions = store.sessions.filter(
+        (session) =>
+          session.companyId !== id &&
+          !(session.principalType === "client" && userIds.has(session.principalId)),
+      );
+      store.customers = store.customers.filter(
+        (record) => record.companyId !== id,
+      );
+      store.financialEntries = store.financialEntries.filter(
+        (record) => record.companyId !== id,
+      );
+      store.serviceOrders = store.serviceOrders.filter(
+        (record) => record.companyId !== id,
+      );
+      store.appointments = store.appointments.filter(
+        (record) => record.companyId !== id,
+      );
+      store.inventoryItems = store.inventoryItems.filter(
+        (record) => record.companyId !== id,
+      );
+      store.inventoryMovements = store.inventoryMovements.filter(
+        (record) => record.companyId !== id,
+      );
     });
   }
 

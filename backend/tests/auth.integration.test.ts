@@ -74,6 +74,16 @@ describe("authentication and company access", () => {
       temporaryClientPassword,
     );
     expect(JSON.stringify(created.body)).not.toContain("passwordHash");
+    const companyBeforePasswordChange = await adminAgent
+      .get("/api/v1/admin/companies")
+      .expect(200);
+    expect(
+      companyBeforePasswordChange.body.companies[0].users[0]
+        .mustChangePassword,
+    ).toBe(true);
+    expect(
+      companyBeforePasswordChange.body.companies[0].users[0].lastSeenAt,
+    ).toBeNull();
 
     const clientAgent = request.agent(app);
     const clientLogin = await clientAgent
@@ -84,12 +94,30 @@ describe("authentication and company access", () => {
     expect(clientLogin.body.user.mustChangePassword).toBe(true);
     expect(JSON.stringify(clientLogin.body)).not.toContain("passwordHash");
 
+    await repository.updateClientLastSeen(
+      created.body.initialUser.id,
+      new Date(Date.now() - 2 * 60_000).toISOString(),
+    );
     const blockedUntilPasswordChange = await clientAgent.get(
       "/api/v1/client/profile",
     );
     expect(blockedUntilPasswordChange.status).toBe(403);
     expect(blockedUntilPasswordChange.body.error.code).toBe(
       "PASSWORD_CHANGE_REQUIRED",
+    );
+    const companyAfterActivity = await adminAgent
+      .get("/api/v1/admin/companies")
+      .expect(200);
+    expect(
+      Date.parse(
+        companyAfterActivity.body.companies[0].users[0].lastSeenAt,
+      ),
+    ).toBeGreaterThan(Date.now() - 60_000);
+    const companyDetails = await adminAgent
+      .get(`/api/v1/admin/companies/${created.body.company.id}`)
+      .expect(200);
+    expect(companyDetails.body.company.users[0].lastSeenAt).toBe(
+      companyAfterActivity.body.companies[0].users[0].lastSeenAt,
     );
 
     await clientAgent
@@ -99,6 +127,13 @@ describe("authentication and company access", () => {
         newPassword: permanentClientPassword,
       })
       .expect(200);
+    const companyAfterPasswordChange = await adminAgent
+      .get("/api/v1/admin/companies")
+      .expect(200);
+    expect(
+      companyAfterPasswordChange.body.companies[0].users[0]
+        .mustChangePassword,
+    ).toBe(false);
 
     const profile = await clientAgent
       .get("/api/v1/client/profile")
@@ -147,6 +182,69 @@ describe("authentication and company access", () => {
       .send({ login: "outra", password: temporaryClientPassword })
       .expect(200);
     await clientAgent.get("/api/v1/admin/companies").expect(401);
+  });
+
+  it("permanently deletes a company, its users, sessions, and operational data", async () => {
+    await adminAgent
+      .post("/api/v1/admin/auth/login")
+      .send({ login: "nexvg-admin", password: initialAdminPassword })
+      .expect(200);
+    const created = await adminAgent
+      .post("/api/v1/admin/companies")
+      .send({
+        companyName: "Empresa para exclusão",
+        email: "exclusao@example.test",
+        login: "empresa-exclusao",
+        temporaryPassword: temporaryClientPassword,
+      })
+      .expect(201);
+    const companyId = created.body.company.id as string;
+    const clientAgent = request.agent(app);
+
+    await clientAgent
+      .post("/api/v1/client/auth/login")
+      .send({ login: "empresa-exclusao", password: temporaryClientPassword })
+      .expect(200);
+    await clientAgent
+      .post("/api/v1/client/auth/change-password")
+      .send({
+        currentPassword: temporaryClientPassword,
+        newPassword: permanentClientPassword,
+      })
+      .expect(200);
+    await clientAgent
+      .post("/api/v1/client/customers")
+      .send({ name: "Cliente a excluir" })
+      .expect(201);
+
+    await adminAgent
+      .delete(`/api/v1/admin/companies/${companyId}`)
+      .expect(204);
+    await adminAgent
+      .delete(`/api/v1/admin/companies/${companyId}`)
+      .expect(404);
+
+    await adminAgent
+      .get("/api/v1/admin/companies")
+      .expect(200, { companies: [] });
+    await clientAgent.get("/api/v1/client/profile").expect(401);
+    await request(app)
+      .post("/api/v1/client/auth/login")
+      .send({ login: "empresa-exclusao", password: permanentClientPassword })
+      .expect(401);
+
+    const stored = JSON.parse(
+      await readFile(path.join(directory, "dev-store.json"), "utf8"),
+    );
+    expect(stored.companies).toEqual([]);
+    expect(stored.users).toEqual([]);
+    expect(
+      stored.sessions.filter(
+        (session: { principalType: string }) =>
+          session.principalType === "client",
+      ),
+    ).toEqual([]);
+    expect(stored.customers).toEqual([]);
   });
 
   it("persists operational records per company and updates the dashboard", async () => {

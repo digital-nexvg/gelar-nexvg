@@ -27,6 +27,7 @@ export function createAdminCompanyRouter(
     validateBody(accountStatusSchema),
     controller.setCompanyStatus,
   );
+  router.delete("/:companyId", controller.delete);
   router.get("/:companyId/users", controller.listUsers);
   router.post(
     "/:companyId/users",

@@ -10,6 +10,7 @@ const postgresDescribe =
 
 postgresDescribe("PostgreSQL tenant isolation", () => {
   const companyIds = [randomUUID(), randomUUID()];
+  const deletionCompanyId = randomUUID();
   const suffix = randomUUID();
   let repository: PostgresRepository;
   let controlPool: Pool;
@@ -31,7 +32,7 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       return;
     }
 
-    for (const companyId of companyIds) {
+    for (const companyId of [...companyIds, deletionCompanyId]) {
       await controlPool.query(
         "DELETE FROM auth_sessions WHERE company_id = $1",
         [companyId],
@@ -78,6 +79,7 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
         passwordHash: "test-hash",
         status: "active",
         mustChangePassword: true,
+        lastSeenAt: null,
         createdAt: now,
       });
     }
@@ -112,5 +114,65 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
     expect(databases.rows[0]?.database_name).not.toBe(
       databases.rows[1]?.database_name,
     );
+  });
+
+  it("deletes the tenant database and associated control-plane records", async () => {
+    const companyId = deletionCompanyId;
+    const now = new Date().toISOString();
+    const company = {
+      id: companyId,
+      name: `Tenant para exclusão ${suffix}`,
+      email: `tenant-delete-${suffix}@example.test`,
+      status: "active" as const,
+      createdAt: now,
+    };
+    const owner = {
+      id: randomUUID(),
+      companyId,
+      login: `tenant-delete-${suffix}`,
+      email: company.email,
+      passwordHash: "test-hash",
+      status: "active" as const,
+      mustChangePassword: true,
+      lastSeenAt: null,
+      createdAt: now,
+    };
+    const sessionId = randomUUID();
+
+    await repository.createCompanyWithOwner(company, owner);
+    await repository.updateClientLastSeen(owner.id, now);
+    expect((await repository.findClientUserById(owner.id))?.lastSeenAt).toBe(
+      now,
+    );
+    await repository.createSession({
+      id: sessionId,
+      principalType: "client",
+      principalId: owner.id,
+      companyId,
+      refreshTokenHash: `tenant-delete-${suffix}`,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      revokedAt: null,
+      createdAt: now,
+    });
+
+    await repository.deleteCompany(companyId);
+
+    const [companyResult, userResult, sessionResult, databaseResult] =
+      await Promise.all([
+        controlPool.query("SELECT 1 FROM companies WHERE id = $1", [companyId]),
+        controlPool.query("SELECT 1 FROM client_users WHERE id = $1", [
+          owner.id,
+        ]),
+        controlPool.query("SELECT 1 FROM auth_sessions WHERE id = $1", [
+          sessionId,
+        ]),
+        provisioningPool.query("SELECT 1 FROM pg_database WHERE datname = $1", [
+          `tenant_${companyId.replace(/-/g, "")}`,
+        ]),
+      ]);
+    expect(companyResult.rowCount).toBe(0);
+    expect(userResult.rowCount).toBe(0);
+    expect(sessionResult.rowCount).toBe(0);
+    expect(databaseResult.rowCount).toBe(0);
   });
 });

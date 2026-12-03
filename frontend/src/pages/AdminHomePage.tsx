@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { Button } from "../components/Button";
 import { PageHeader } from "../components/PageHeader";
 import { ApiError, apiRequest, jsonBody } from "../services/api";
@@ -24,6 +30,8 @@ type ApiCompany = {
     login: string;
     email: string;
     status: "active" | "blocked";
+    mustChangePassword: boolean;
+    lastSeenAt: string | null;
   }>;
 };
 
@@ -33,12 +41,17 @@ function toAdminClient(company: ApiCompany): AdminClient {
     companyName: company.name,
     email: company.email,
     status: company.status,
+    passwordSetupComplete:
+      company.users.length > 0 &&
+      company.users.every((user) => user.mustChangePassword === false),
     createdAt: company.createdAt,
     users: company.users.map((user) => ({
       id: user.id,
       login: user.login,
       email: user.email,
       status: user.status === "active" ? "active" : "inactive",
+      mustChangePassword: user.mustChangePassword,
+      lastSeenAt: user.lastSeenAt,
     })),
   };
 }
@@ -53,6 +66,48 @@ function formatCreatedAt(value: string) {
     month: "short",
     year: "numeric",
   }).format(new Date(value));
+}
+
+function formatLastSeen(value: string | null) {
+  if (!value) {
+    return { label: "Ainda não acessou", active: false };
+  }
+
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) {
+    return { label: "Último acesso indisponível", active: false };
+  }
+
+  const date = new Date(timestamp);
+  const age = Date.now() - timestamp;
+  if (age >= 0 && age <= 5 * 60_000) {
+    return { label: "Ativo agora", active: true };
+  }
+
+  const time = new Intl.DateTimeFormat("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+  const today = new Date();
+  if (date.toDateString() === today.toDateString()) {
+    return { label: `Visto por último hoje às ${time}`, active: false };
+  }
+
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) {
+    return { label: `Visto por último ontem às ${time}`, active: false };
+  }
+
+  const dateLabel = new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+  return {
+    label: `Visto por último em ${dateLabel} às ${time}`,
+    active: false,
+  };
 }
 
 const emptyForm: ClientFormValues = {
@@ -73,6 +128,7 @@ export function AdminHomePage() {
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [updatingClientId, setUpdatingClientId] = useState<string | null>(null);
+  const [deletingClientId, setDeletingClientId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<ClientFilter>("all");
   const [newCredential, setNewCredential] = useState<{
@@ -80,6 +136,12 @@ export function AdminHomePage() {
     login: string;
     password: string;
   } | null>(null);
+  const [selectedCompany, setSelectedCompany] = useState<AdminClient | null>(
+    null,
+  );
+  const [companyDetailsLoading, setCompanyDetailsLoading] = useState(false);
+  const [companyDetailsError, setCompanyDetailsError] = useState("");
+  const companyDetailsDialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -111,6 +173,19 @@ export function AdminHomePage() {
     };
   }, []);
 
+  useEffect(() => {
+    const dialog = companyDetailsDialog.current;
+    if (!dialog) {
+      return;
+    }
+
+    if (selectedCompany && !dialog.open) {
+      dialog.showModal();
+    } else if (!selectedCompany && dialog.open) {
+      dialog.close();
+    }
+  }, [selectedCompany]);
+
   const activeCount = clientState.clients.filter(
     (client) => client.status === "active",
   ).length;
@@ -140,6 +215,24 @@ export function AdminHomePage() {
       error: "",
       loading: false,
     });
+  }
+
+  async function openCompanyDetails(client: AdminClient) {
+    setSelectedCompany(client);
+    setCompanyDetailsLoading(true);
+    setCompanyDetailsError("");
+    try {
+      const { company } = await apiRequest<{ company: ApiCompany }>(
+        `/admin/companies/${client.id}`,
+      );
+      setSelectedCompany(toAdminClient(company));
+    } catch (error) {
+      setCompanyDetailsError(
+        errorMessage(error, "Não foi possível carregar os últimos acessos."),
+      );
+    } finally {
+      setCompanyDetailsLoading(false);
+    }
   }
 
   function updateFormValue(field: keyof ClientFormValues, value: string) {
@@ -226,6 +319,57 @@ export function AdminHomePage() {
     }
   }
 
+  async function deleteClient(client: AdminClient) {
+    const confirmed = window.confirm(
+      `Excluir permanentemente ${client.companyName} e todos os dados associados, incluindo usuários e informações operacionais? Esta ação não pode ser desfeita.`,
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    const confirmation = window.prompt(
+      `Para confirmar a exclusão, digite o nome da empresa: ${client.companyName}`,
+    );
+    if (confirmation === null) {
+      return;
+    }
+    if (confirmation.trim() !== client.companyName) {
+      setClientState((current) => ({
+        ...current,
+        error: "Exclusão cancelada: o nome digitado não corresponde.",
+      }));
+      return;
+    }
+
+    setDeletingClientId(client.id);
+    try {
+      await apiRequest(`/admin/companies/${client.id}`, {
+        method: "DELETE",
+      });
+    } catch (error) {
+      setClientState((current) => ({
+        ...current,
+        error: errorMessage(error, "Não foi possível excluir a empresa."),
+      }));
+      setDeletingClientId(null);
+      return;
+    }
+
+    try {
+      await reloadClients();
+    } catch (error) {
+      setClientState((current) => ({
+        ...current,
+        error: errorMessage(
+          error,
+          "A empresa foi excluída, mas a lista não pôde ser atualizada.",
+        ),
+      }));
+    } finally {
+      setDeletingClientId(null);
+    }
+  }
+
   return (
     <div className="admin-dashboard">
       <PageHeader
@@ -244,12 +388,6 @@ export function AdminHomePage() {
           </Button>
         }
       />
-
-      <aside className="admin-demo-notice" role="note">
-        <strong>Armazenamento local:</strong> empresas e usuários ficam no
-        arquivo JSON do backend. Senhas são armazenadas somente como hash; a
-        senha provisória aparece apenas após a criação.
-      </aside>
 
       {clientState.error ? (
         <p className="admin-error" role="alert">
@@ -452,7 +590,7 @@ export function AdminHomePage() {
                   <th scope="col">Status</th>
                   <th scope="col">Cadastro</th>
                   <th scope="col">
-                    <span className="admin-visually-hidden">Ação</span>
+                    <span className="admin-visually-hidden">Ações</span>
                   </th>
                 </tr>
               </thead>
@@ -460,7 +598,26 @@ export function AdminHomePage() {
                 {visibleClients.map((client) => (
                   <tr key={client.id}>
                     <td data-label="Empresa">
-                      <strong>{client.companyName}</strong>
+                      <button
+                        aria-label={`Ver último acesso de ${client.companyName}`}
+                        className="admin-company-name-button"
+                        onClick={() => openCompanyDetails(client)}
+                        type="button"
+                      >
+                        <span className="admin-client-company-name">
+                          <strong>{client.companyName}</strong>
+                          {client.passwordSetupComplete ? (
+                            <span
+                              aria-label="Todos os acessos alteraram a senha provisória"
+                              className="admin-client-password-check"
+                              role="img"
+                              title="Todos os acessos alteraram a senha provisória"
+                            >
+                              ✓
+                            </span>
+                          ) : null}
+                        </span>
+                      </button>
                     </td>
                     <td data-label="E-mail">{client.email}</td>
                     <td data-label="Login">
@@ -481,18 +638,37 @@ export function AdminHomePage() {
                       {formatCreatedAt(client.createdAt)}
                     </td>
                     <td className="admin-client-table__action">
-                      <button
-                        className={`admin-client-action admin-client-action--${client.status}`}
-                        onClick={() => toggleClientStatus(client)}
-                        disabled={updatingClientId === client.id}
-                        type="button"
-                      >
-                        {updatingClientId === client.id
-                          ? "Atualizando..."
-                          : client.status === "active"
-                            ? "Bloquear"
-                            : "Desbloquear"}
-                      </button>
+                      <div className="admin-client-table__actions">
+                        <button
+                          className={`admin-client-action admin-client-action--${client.status}`}
+                          onClick={() => toggleClientStatus(client)}
+                          disabled={
+                            updatingClientId === client.id ||
+                            deletingClientId === client.id
+                          }
+                          type="button"
+                        >
+                          {updatingClientId === client.id
+                            ? "Atualizando..."
+                            : client.status === "active"
+                              ? "Bloquear"
+                              : "Desbloquear"}
+                        </button>
+                        <button
+                          aria-label={`Excluir permanentemente ${client.companyName}`}
+                          className="admin-client-action admin-client-action--delete"
+                          onClick={() => deleteClient(client)}
+                          disabled={
+                            updatingClientId === client.id ||
+                            deletingClientId === client.id
+                          }
+                          type="button"
+                        >
+                          {deletingClientId === client.id
+                            ? "Excluindo..."
+                            : "Excluir"}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -526,6 +702,74 @@ export function AdminHomePage() {
           </div>
         )}
       </section>
+
+      <dialog
+        aria-labelledby="admin-company-details-title"
+        className="admin-company-dialog"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            companyDetailsDialog.current?.close();
+          }
+        }}
+        onClose={() => {
+          setSelectedCompany(null);
+          setCompanyDetailsError("");
+        }}
+        ref={companyDetailsDialog}
+      >
+        {selectedCompany ? (
+          <>
+            <header className="admin-company-dialog__header">
+              <div>
+                <span className="admin-panel__eyebrow">Base de clientes</span>
+                <h2 id="admin-company-details-title">Atividade dos usuários</h2>
+                <p>{selectedCompany.companyName}</p>
+              </div>
+              <button
+                aria-label="Fechar detalhes da empresa"
+                className="admin-company-dialog__close"
+                onClick={() => companyDetailsDialog.current?.close()}
+                type="button"
+              >
+                ×
+              </button>
+            </header>
+
+            {companyDetailsLoading ? (
+              <p className="admin-loading" role="status">
+                Carregando últimos acessos...
+              </p>
+            ) : companyDetailsError ? (
+              <p className="admin-error" role="alert">
+                {companyDetailsError}
+              </p>
+            ) : selectedCompany.users.length ? (
+              <ul className="admin-company-activity-list">
+                {selectedCompany.users.map((user) => {
+                  const lastSeen = formatLastSeen(user.lastSeenAt);
+                  return (
+                    <li key={user.id}>
+                      <div>
+                        <strong>{user.login}</strong>
+                        <span>{user.email}</span>
+                      </div>
+                      <span
+                        className={`admin-company-last-seen${lastSeen.active ? " admin-company-last-seen--active" : ""}`}
+                      >
+                        {lastSeen.label}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="admin-company-dialog__empty">
+                Esta empresa ainda não possui usuários cadastrados.
+              </p>
+            )}
+          </>
+        ) : null}
+      </dialog>
     </div>
   );
 }

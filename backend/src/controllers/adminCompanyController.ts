@@ -44,6 +44,13 @@ export function createAdminCompanyController(
         ),
       });
     },
+    delete: async (
+      request: Request,
+      response: Parameters<RequestHandler>[1],
+    ) => {
+      await companyService.deleteCompany(param(request, "companyId"));
+      response.status(204).end();
+    },
     listUsers: async (
       request: Request,
       response: Parameters<RequestHandler>[1],

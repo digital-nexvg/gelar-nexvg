@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { AppError } from "../domain/errors.js";
 import type {
   AuthSession,
+  CompanyUser,
   SessionPrincipal,
 } from "../domain/models.js";
 import type { IdentityRepository } from "../repositories/IdentityRepository.js";
@@ -51,6 +52,7 @@ export class AuthService {
       throw invalidCredentials();
     }
 
+    await this.recordClientActivity(user, true);
     return this.createSession({ type: "client", user, company });
   }
 
@@ -74,6 +76,9 @@ export class AuthService {
       session.principalType,
       session.principalId,
     );
+    if (principal.type === "client") {
+      await this.recordClientActivity(principal.user);
+    }
     const nextRefreshToken = createRefreshToken();
     const expiresAt = new Date(
       Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000,
@@ -136,6 +141,10 @@ export class AuthService {
       principal.company.id !== session.companyId
     ) {
       throw invalidSession();
+    }
+
+    if (principal.type === "client") {
+      await this.recordClientActivity(principal.user);
     }
 
     return { session, principal };
@@ -236,6 +245,18 @@ export class AuthService {
       throw new AppError(403, "COMPANY_BLOCKED", "A empresa está inativa.");
     }
     return { type: "client", user, company };
+  }
+
+  private async recordClientActivity(user: CompanyUser, force = false) {
+    const now = Date.now();
+    const lastSeenAt = user.lastSeenAt ? Date.parse(user.lastSeenAt) : 0;
+    if (!force && now - lastSeenAt < 60_000) {
+      return;
+    }
+
+    const updatedAt = new Date(now).toISOString();
+    await this.repository.updateClientLastSeen(user.id, updatedAt);
+    user.lastSeenAt = updatedAt;
   }
 }
 

@@ -44,6 +44,7 @@ type CompanyRow = QueryResultRow & {
 type ClientUserRow = AccountRow & {
   company_id: string;
   must_change_password: boolean;
+  last_seen_at: Date | string | null;
 };
 
 type SessionRow = QueryResultRow & {
@@ -165,7 +166,7 @@ export class PostgresRepository implements ApplicationRepository {
     await this.initialize();
     const result = await this.controlPool.query<ClientUserRow>(
       `SELECT u.id, u.company_id, u.login, u.email, u.password_hash,
-              u.status, u.must_change_password, u.created_at
+              u.status, u.must_change_password, u.last_seen_at, u.created_at
        FROM client_user_identifiers i
        JOIN client_users u ON u.id = i.user_id
        WHERE i.identifier = $1`,
@@ -178,11 +179,22 @@ export class PostgresRepository implements ApplicationRepository {
     await this.initialize();
     const result = await this.controlPool.query<ClientUserRow>(
       `SELECT id, company_id, login, email, password_hash, status,
-              must_change_password, created_at
+              must_change_password, last_seen_at, created_at
        FROM client_users WHERE id = $1`,
       [id],
     );
     return result.rows[0] ? mapClientUser(result.rows[0]) : undefined;
+  }
+
+  async updateClientLastSeen(id: string, lastSeenAt: string) {
+    await this.initialize();
+    const result = await this.controlPool.query(
+      "UPDATE client_users SET last_seen_at = $2 WHERE id = $1",
+      [id, lastSeenAt],
+    );
+    if (result.rowCount === 0) {
+      throw new AppError(404, "USER_NOT_FOUND", "Usuário não encontrado.");
+    }
   }
 
   async createCompanyWithOwner(company: Company, user: CompanyUser) {
@@ -236,7 +248,7 @@ export class PostgresRepository implements ApplicationRepository {
       ),
       this.controlPool.query<ClientUserRow>(
         `SELECT id, company_id, login, email, password_hash, status,
-                must_change_password, created_at
+                must_change_password, last_seen_at, created_at
          FROM client_users ORDER BY created_at`,
       ),
     ]);
@@ -280,6 +292,30 @@ export class PostgresRepository implements ApplicationRepository {
           [id, new Date().toISOString()],
         );
       }
+    });
+  }
+
+  async deleteCompany(id: string) {
+    await this.initialize();
+    await withTransaction(this.controlPool, async (client) => {
+      const result = await client.query<{ database_name: string }>(
+        "SELECT database_name FROM companies WHERE id = $1 FOR UPDATE",
+        [id],
+      );
+      const databaseName = result.rows[0]?.database_name;
+      if (!databaseName) {
+        throw new AppError(404, "COMPANY_NOT_FOUND", "Empresa não encontrada.");
+      }
+      assertTenantDatabaseName(databaseName);
+
+      await this.dropTenantDatabase(databaseName);
+      await client.query("DELETE FROM auth_sessions WHERE company_id = $1", [
+        id,
+      ]);
+      await client.query("DELETE FROM client_users WHERE company_id = $1", [
+        id,
+      ]);
+      await client.query("DELETE FROM companies WHERE id = $1", [id]);
     });
   }
 
@@ -689,8 +725,8 @@ export class PostgresRepository implements ApplicationRepository {
         await client.query(
           `INSERT INTO client_users (
             id, company_id, login, email, password_hash, status,
-            must_change_password, created_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            must_change_password, last_seen_at, created_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
           ON CONFLICT (id) DO NOTHING`,
           [
             user.id,
@@ -700,6 +736,7 @@ export class PostgresRepository implements ApplicationRepository {
             user.passwordHash,
             user.status,
             user.mustChangePassword,
+            user.lastSeenAt,
             user.createdAt,
           ],
         );
@@ -973,6 +1010,7 @@ function mapClientUser(row: ClientUserRow): CompanyUser {
     passwordHash: row.password_hash,
     status: row.status as AccountStatus,
     mustChangePassword: row.must_change_password,
+    lastSeenAt: row.last_seen_at ? toTimestamp(row.last_seen_at) : null,
     createdAt: toTimestamp(row.created_at),
   };
 }
@@ -1096,8 +1134,8 @@ async function insertClientUser(client: PoolClient, user: CompanyUser) {
   await client.query(
     `INSERT INTO client_users (
       id, company_id, login, email, password_hash, status,
-      must_change_password, created_at
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      must_change_password, last_seen_at, created_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
       user.id,
       user.companyId,
@@ -1106,6 +1144,7 @@ async function insertClientUser(client: PoolClient, user: CompanyUser) {
       user.passwordHash,
       user.status,
       user.mustChangePassword,
+      user.lastSeenAt,
       user.createdAt,
     ],
   );

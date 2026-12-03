@@ -65,7 +65,7 @@ O roteamento dos dados operacionais usa o `companyId` da sessão validada no bac
 
 ### API disponível (`/api/v1`)
 
-- **Administrador:** login, renovação e encerramento de sessão; consulta da sessão; listagem e cadastro de empresas; consulta de usuários; criação de acessos adicionais; bloqueio e desbloqueio de empresas/usuários; redefinição de senha provisória.
+- **Administrador:** login, renovação e encerramento de sessão; consulta da sessão; listagem, cadastro e exclusão permanente de empresas; consulta de usuários; criação de acessos adicionais; bloqueio e desbloqueio de empresas/usuários; redefinição de senha provisória. A exclusão permanente remove os usuários, sessões e o banco operacional da empresa.
 - **Cliente:** login, renovação e encerramento de sessão; consulta da sessão e do perfil; troca obrigatória da senha provisória no primeiro acesso; dashboard; cadastro e listagem de clientes, lançamentos financeiros, ordens de serviço, agendamentos e itens de estoque; atualização de status financeiro/OS; registro e consulta de movimentações de estoque.
 
 As rotas empresariais usam a empresa vinculada à sessão validada no backend. Os registros são isolados por empresa. No cadastro de cliente, somente o nome da empresa é obrigatório; e-mail, telefone, documento e endereço são opcionais. Receitas, ordens e agendamentos precisam ser associados a um cliente cadastrado; o estoque inicial cria uma movimentação de entrada, e o backend impede saídas maiores que o saldo disponível.
@@ -158,6 +158,10 @@ npm run dev
 ```
 
 O proxy de desenvolvimento encaminha `/api` do Vite para `http://127.0.0.1:3001`.
+
+### Atalho na tela inicial
+
+O frontend inclui um manifest de aplicativo e ícones derivados do favicon. No iPhone, abra o endereço publicado no Safari, toque em **Compartilhar** e escolha **Adicionar à Tela de Início**. No Android, abra no Chrome e escolha **Instalar app** ou **Adicionar à tela inicial** no menu. O atalho abre diretamente no login dos clientes.
 
 ### Verificações
 

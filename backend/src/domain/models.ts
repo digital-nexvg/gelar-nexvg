@@ -35,6 +35,7 @@ export const companyUserSchema = z.object({
   passwordHash: z.string().min(1),
   status: accountStatusSchema,
   mustChangePassword: z.boolean(),
+  lastSeenAt: z.string().datetime().nullable().optional().default(null),
   createdAt: z.string().datetime(),
 });
 

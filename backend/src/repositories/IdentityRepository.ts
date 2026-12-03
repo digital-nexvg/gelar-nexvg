@@ -15,6 +15,7 @@ export interface IdentityRepository {
 
   findClientUserByLogin(login: string): Promise<CompanyUser | undefined>;
   findClientUserById(id: string): Promise<CompanyUser | undefined>;
+  updateClientLastSeen(id: string, lastSeenAt: string): Promise<void>;
   createCompanyWithOwner(
     company: Company,
     user: CompanyUser,
@@ -23,6 +24,7 @@ export interface IdentityRepository {
   listCompaniesWithUsers(): Promise<CompanyWithUsers[]>;
   findCompanyById(id: string): Promise<Company | undefined>;
   updateCompanyStatus(id: string, status: AccountStatus): Promise<void>;
+  deleteCompany(id: string): Promise<void>;
   updateUserStatus(id: string, status: AccountStatus): Promise<void>;
   updateUserPassword(
     id: string,

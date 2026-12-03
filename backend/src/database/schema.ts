@@ -63,6 +63,12 @@ const controlPlaneMigrations: Migration[] = [
         ON auth_sessions (principal_type, principal_id)`,
     ],
   },
+  {
+    version: "002_client_user_last_seen",
+    statements: [
+      "ALTER TABLE client_users ADD COLUMN last_seen_at timestamptz",
+    ],
+  },
 ];
 
 const tenantMigrations: Migration[] = [

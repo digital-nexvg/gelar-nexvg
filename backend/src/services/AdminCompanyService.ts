@@ -63,6 +63,7 @@ export class AdminCompanyService {
       passwordHash: await hashPassword(input.temporaryPassword),
       status: "active",
       mustChangePassword: true,
+      lastSeenAt: null,
       createdAt: now,
     };
 
@@ -97,6 +98,7 @@ export class AdminCompanyService {
       passwordHash: await hashPassword(input.temporaryPassword),
       status: "active",
       mustChangePassword: true,
+      lastSeenAt: null,
       createdAt: new Date().toISOString(),
     };
     await this.repository.createCompanyUser(user);
@@ -106,6 +108,10 @@ export class AdminCompanyService {
   async setCompanyStatus(companyId: string, status: AccountStatus) {
     await this.repository.updateCompanyStatus(companyId, status);
     return this.getCompany(companyId);
+  }
+
+  async deleteCompany(companyId: string) {
+    await this.repository.deleteCompany(companyId);
   }
 
   async setUserStatus(companyId: string, userId: string, status: AccountStatus) {

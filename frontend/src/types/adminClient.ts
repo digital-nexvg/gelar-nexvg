@@ -5,6 +5,8 @@ export type AdminClientUser = {
   login: string;
   email: string;
   status: AdminClientStatus;
+  mustChangePassword: boolean;
+  lastSeenAt: string | null;
 };
 
 export type AdminClient = {
@@ -12,6 +14,7 @@ export type AdminClient = {
   companyName: string;
   email: string;
   status: AdminClientStatus;
+  passwordSetupComplete: boolean;
   createdAt: string;
   users: AdminClientUser[];
 };
