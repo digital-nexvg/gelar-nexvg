@@ -8,6 +8,7 @@ import { FinancialPage } from "../pages/company/FinancialPage";
 import { InventoryPage } from "../pages/company/InventoryPage";
 import { SchedulePage } from "../pages/company/SchedulePage";
 import { ServiceOrdersPage } from "../pages/company/ServiceOrdersPage";
+import { CustomersPage } from "../pages/company/CustomersPage";
 import { AdminLoginPage } from "../pages/AdminLoginPage";
 import { LoginPage } from "../pages/LoginPage";
 import { RegistrationCatalogPage } from "../pages/company/RegistrationCatalogPage";
@@ -55,6 +56,8 @@ export function AppRouter() {
             element={<CompanyLayout />}
           >
             <Route index element={<CompanyHomePage />} />
+            <Route path="customers" element={<CustomersPage />} />
+            <Route path="customers/:customerId" element={<CustomersPage />} />
             <Route path="cadastros">
               <Route index element={<RegistrationCatalogPage />} />
               {REGISTRATION_OPTIONS.map((option) => (

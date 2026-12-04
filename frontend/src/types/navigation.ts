@@ -9,6 +9,7 @@ export const APP_ROUTES = {
 
 export const COMPANY_ROUTES = {
   dashboard: APP_ROUTES.company,
+  customers: `${APP_ROUTES.company}/customers`,
   registrations: `${APP_ROUTES.company}/cadastros`,
   finance: `${APP_ROUTES.company}/finance`,
   serviceOrders: `${APP_ROUTES.company}/service-orders`,

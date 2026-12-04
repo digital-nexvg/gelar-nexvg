@@ -16,6 +16,7 @@ import type {
 import type {
   Appointment,
   Customer,
+  CustomerServiceHistory,
   FinancialEntry,
   InventoryItem,
   InventoryMovement,
@@ -512,6 +513,17 @@ export class PostgresRepository implements ApplicationRepository {
     return result.rows.map((row) => mapFinancialEntry(row, companyId));
   }
 
+  async findFinancialEntry(companyId: string, entryId: string) {
+    const pool = await this.tenantPool(companyId);
+    const result = await pool.query<FinancialEntryRow>(
+      "SELECT * FROM financial_entries WHERE id = $1",
+      [entryId],
+    );
+    return result.rows[0]
+      ? mapFinancialEntry(result.rows[0], companyId)
+      : undefined;
+  }
+
   async createFinancialEntry(
     entry: FinancialEntry,
     materials: CreateServiceOrderMaterial[],
@@ -624,19 +636,36 @@ export class PostgresRepository implements ApplicationRepository {
     companyId: string,
     entryId: string,
     status: "pending" | "paid",
+    serviceHistory?: CustomerServiceHistory,
   ) {
     const pool = await this.tenantPool(companyId);
-    const result = await pool.query(
-      "UPDATE financial_entries SET status = $2 WHERE id = $1",
-      [entryId, status],
-    );
-    if (result.rowCount === 0) {
-      throw new AppError(
-        404,
-        "FINANCIAL_ENTRY_NOT_FOUND",
-        "Lançamento financeiro não encontrado.",
+    await withTransaction(pool, async (client) => {
+      const result = await client.query(
+        "UPDATE financial_entries SET status = $2 WHERE id = $1",
+        [entryId, status],
       );
-    }
+      if (result.rowCount === 0) {
+        throw new AppError(
+          404,
+          "FINANCIAL_ENTRY_NOT_FOUND",
+          "Lançamento financeiro não encontrado.",
+        );
+      }
+      if (serviceHistory) {
+        await insertCustomerServiceHistory(client, serviceHistory);
+      }
+    });
+  }
+
+  async listCustomerServiceHistory(companyId: string, customerId: string) {
+    const pool = await this.tenantPool(companyId);
+    const result = await pool.query<CustomerServiceHistoryRow>(
+      `SELECT * FROM customer_service_history
+       WHERE customer_id = $1
+       ORDER BY service_date DESC, paid_at DESC`,
+      [customerId],
+    );
+    return result.rows.map((row) => mapCustomerServiceHistory(row, companyId));
   }
 
   async listServiceOrders(companyId: string) {
@@ -910,16 +939,24 @@ export class PostgresRepository implements ApplicationRepository {
         )) {
           await insertCustomer(client, customer, true);
         }
-        for (const entry of store.financialEntries.filter(
-          (item) => item.companyId === company.id,
-        )) {
-          await insertFinancialEntry(client, entry, true);
-        }
         for (const order of store.serviceOrders.filter(
           (item) => item.companyId === company.id,
         )) {
           await insertServiceOrder(client, order, true);
         }
+        for (const entry of store.financialEntries.filter(
+          (item) => item.companyId === company.id,
+        )) {
+          await insertFinancialEntry(client, entry, true);
+        }
+        await client.query(
+          `UPDATE financial_entries AS entry
+           SET service_order_id = service_order.id
+           FROM service_orders AS service_order
+           WHERE entry.service_order_id IS NULL
+             AND entry.service_order = service_order.number
+             AND entry.customer_id = service_order.customer_id`,
+        );
         for (const appointment of store.appointments.filter(
           (item) => item.companyId === company.id,
         )) {
@@ -939,6 +976,11 @@ export class PostgresRepository implements ApplicationRepository {
           (record) => record.companyId === company.id,
         )) {
           await insertServiceOrderMaterial(client, material, true);
+        }
+        for (const history of store.customerServiceHistory.filter(
+          (record) => record.companyId === company.id,
+        )) {
+          await insertCustomerServiceHistory(client, history);
         }
       });
     }
@@ -1053,6 +1095,7 @@ type CustomerRow = TenantRow & {
 
 type FinancialEntryRow = TenantRow & {
   customer_id: string | null;
+  service_order_id: string | null;
   counterparty: string;
   description: string;
   kind: string;
@@ -1113,6 +1156,18 @@ type ServiceOrderMaterialRow = TenantRow & {
   quantity: string | number;
   unit_cost: string | number;
   date: Date | string;
+};
+
+type CustomerServiceHistoryRow = QueryResultRow & {
+  financial_entry_id: string;
+  service_order_id: string;
+  customer_id: string;
+  service_order_number: string;
+  service_date: Date | string;
+  service_type: string;
+  description: string;
+  amount: string | number;
+  paid_at: Date | string;
 };
 
 function mapAdmin(row: AccountRow): AdminAccount {
@@ -1194,6 +1249,7 @@ function mapFinancialEntry(
     id: row.id,
     companyId,
     customerId: row.customer_id,
+    serviceOrderId: row.service_order_id,
     counterparty: row.counterparty,
     description: row.description,
     kind: row.kind as FinancialEntry["kind"],
@@ -1204,6 +1260,24 @@ function mapFinancialEntry(
     paymentMethod: row.payment_method as FinancialEntry["paymentMethod"],
     serviceOrder: row.service_order,
     createdAt: toTimestamp(row.created_at),
+  };
+}
+
+function mapCustomerServiceHistory(
+  row: CustomerServiceHistoryRow,
+  companyId: string,
+): CustomerServiceHistory {
+  return {
+    companyId,
+    financialEntryId: row.financial_entry_id,
+    serviceOrderId: row.service_order_id,
+    customerId: row.customer_id,
+    serviceOrderNumber: row.service_order_number,
+    serviceDate: toDateKey(row.service_date),
+    serviceType: row.service_type as CustomerServiceHistory["serviceType"],
+    description: row.description,
+    amount: Number(row.amount),
+    paidAt: toTimestamp(row.paid_at),
   };
 }
 
@@ -1372,8 +1446,8 @@ async function insertFinancialEntry(
   await executor.query(
     `INSERT INTO financial_entries (
       id, customer_id, counterparty, description, kind, category, status,
-      amount, due_date, payment_method, service_order, created_at
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      amount, due_date, payment_method, service_order, service_order_id, created_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
     ${ignoreConflict ? "ON CONFLICT (id) DO NOTHING" : ""}`,
     [
       entry.id,
@@ -1387,7 +1461,32 @@ async function insertFinancialEntry(
       entry.dueDate,
       entry.paymentMethod,
       entry.serviceOrder,
+      entry.serviceOrderId,
       entry.createdAt,
+    ],
+  );
+}
+
+async function insertCustomerServiceHistory(
+  executor: Pool | PoolClient,
+  history: CustomerServiceHistory,
+) {
+  await executor.query(
+    `INSERT INTO customer_service_history (
+      financial_entry_id, service_order_id, customer_id, service_order_number,
+      service_date, service_type, description, amount, paid_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    ON CONFLICT (financial_entry_id) DO NOTHING`,
+    [
+      history.financialEntryId,
+      history.serviceOrderId,
+      history.customerId,
+      history.serviceOrderNumber,
+      history.serviceDate,
+      history.serviceType,
+      history.description,
+      history.amount,
+      history.paidAt,
     ],
   );
 }

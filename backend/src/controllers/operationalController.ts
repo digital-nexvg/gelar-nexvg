@@ -22,6 +22,17 @@ export function createOperationalController(service: OperationalService) {
       );
       response.status(201).json({ customer });
     },
+    listCustomerServiceHistory: async (
+      request: Request,
+      response: Parameters<RequestHandler>[1],
+    ) => {
+      response.json({
+        history: await service.listCustomerServiceHistory(
+          getCompanyId(request),
+          routeId(request, "customerId"),
+        ),
+      });
+    },
     listFinancialEntries: async (
       request: Request,
       response: Parameters<RequestHandler>[1],
@@ -66,6 +77,7 @@ export function createOperationalController(service: OperationalService) {
       const order = await service.createServiceOrder(
         getCompanyId(request),
         request.body,
+        isAutomotiveCompany(request),
       );
       response.status(201).json({ order });
     },
@@ -144,6 +156,12 @@ function getCompanyId(request: Request) {
     throw new AppError(401, "AUTH_REQUIRED", "Autenticação empresarial necessária.");
   }
   return principal.company.id;
+}
+
+function isAutomotiveCompany(request: Request) {
+  const principal = request.authContext?.principal;
+  return principal?.type === "client" &&
+    principal.company.segment === "automotive";
 }
 
 function routeId(request: Request, name: string) {

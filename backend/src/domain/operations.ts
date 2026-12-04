@@ -8,6 +8,21 @@ const dateSchema = z
     const parsed = new Date(`${value}T00:00:00.000Z`);
     return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().startsWith(value);
   });
+const serviceOrderTypeSchema = z.enum([
+  "installation",
+  "preventive",
+  "corrective",
+  "cleaning",
+  "repair",
+  "window_film",
+  "windshield_replacement",
+  "multimedia_installation",
+  "alarm_lock_installation",
+  "hitch_cover_installation",
+  "power_window_installation",
+  "other_automotive",
+]);
+const serviceOrderPrioritySchema = z.enum(["normal", "high", "urgent"]);
 
 export const customerSchema = z.object({
   id: uuidSchema,
@@ -59,6 +74,7 @@ export const financialEntrySchema = z.object({
   id: uuidSchema,
   companyId: uuidSchema,
   customerId: uuidSchema.nullable(),
+  serviceOrderId: uuidSchema.nullable().default(null),
   counterparty: z.string().min(1).max(120),
   description: z.string().min(2).max(160),
   kind: z.enum(["income", "expense"]),
@@ -112,26 +128,13 @@ export const serviceOrderSchema = z.object({
   companyId: uuidSchema,
   number: z.string().min(1).max(40),
   customerId: uuidSchema,
-  phone: z.string().min(7).max(30),
-  serviceType: z.enum([
-    "installation",
-    "preventive",
-    "corrective",
-    "cleaning",
-    "repair",
-    "window_film",
-    "windshield_replacement",
-    "multimedia_installation",
-    "alarm_lock_installation",
-    "hitch_cover_installation",
-    "power_window_installation",
-    "other_automotive",
-  ]),
-  equipment: z.string().min(2).max(120),
-  address: z.string().min(1).max(200),
+  phone: z.string().max(30),
+  serviceType: serviceOrderTypeSchema,
+  equipment: z.string().max(120),
+  address: z.string().max(200),
   date: dateSchema,
-  priority: z.enum(["normal", "high", "urgent"]),
-  problem: z.string().min(2).max(2000),
+  priority: serviceOrderPrioritySchema,
+  problem: z.string().max(2000),
   status: z.enum(["open", "scheduled", "in_progress", "waiting_parts", "completed", "cancelled"]),
   createdAt: z.string().datetime(),
 }).strict();
@@ -150,26 +153,27 @@ export const updateServiceOrderStatusSchema = z.object({
 export const createServiceOrderSchema = z.object({
   customerId: uuidSchema,
   phone: z.string().trim().min(7).max(30),
-  serviceType: z.enum([
-    "installation",
-    "preventive",
-    "corrective",
-    "cleaning",
-    "repair",
-    "window_film",
-    "windshield_replacement",
-    "multimedia_installation",
-    "alarm_lock_installation",
-    "hitch_cover_installation",
-    "power_window_installation",
-    "other_automotive",
-  ]),
+  serviceType: serviceOrderTypeSchema,
   equipment: z.string().trim().min(2).max(120),
   address: z.string().trim().min(1).max(200),
   date: dateSchema,
-  priority: z.enum(["normal", "high", "urgent"]),
+  priority: serviceOrderPrioritySchema,
   problem: z.string().trim().min(2).max(2000),
 }).strict();
+
+export const createAutomotiveServiceOrderSchema = z.object({
+  customerId: uuidSchema,
+  phone: z.string().trim().max(30).optional().default(""),
+  serviceType: serviceOrderTypeSchema,
+  equipment: z.string().trim().max(120).optional().default(""),
+  address: z.string().trim().max(200).optional().default(""),
+  date: dateSchema.optional(),
+  priority: serviceOrderPrioritySchema,
+  problem: z.string().trim().max(2000).optional().default(""),
+}).strict().transform((value) => ({
+  ...value,
+  date: value.date ?? new Date().toISOString().slice(0, 10),
+}));
 
 export const appointmentSchema = z.object({
   id: uuidSchema,
@@ -268,6 +272,19 @@ export const serviceOrderMaterialSchema = z.object({
   createdAt: z.string().datetime(),
 }).strict();
 
+export const customerServiceHistorySchema = z.object({
+  companyId: uuidSchema,
+  financialEntryId: uuidSchema,
+  serviceOrderId: uuidSchema,
+  customerId: uuidSchema,
+  serviceOrderNumber: z.string().min(1).max(40),
+  serviceDate: dateSchema,
+  serviceType: serviceOrderTypeSchema,
+  description: z.string().min(2).max(160),
+  amount: z.number().positive().max(1_000_000_000),
+  paidAt: z.string().datetime(),
+}).strict();
+
 export const createInventoryMovementSchema = z.object({
   kind: z.enum(["in", "out"]),
   quantity: z.number().positive().max(1_000_000_000),
@@ -277,6 +294,7 @@ export const createInventoryMovementSchema = z.object({
 export type Customer = z.infer<typeof customerSchema>;
 export type CreateCustomer = z.infer<typeof createCustomerSchema>;
 export type FinancialEntry = z.infer<typeof financialEntrySchema>;
+export type CustomerServiceHistory = z.infer<typeof customerServiceHistorySchema>;
 export type CreateFinancialEntry = z.infer<typeof createFinancialEntrySchema>;
 export type ServiceOrder = z.infer<typeof serviceOrderSchema>;
 export type CreateServiceOrder = z.infer<typeof createServiceOrderSchema>;

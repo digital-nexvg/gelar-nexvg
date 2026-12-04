@@ -32,13 +32,32 @@ export type FinanceEntry = {
   amount: number;
   dueDate: string;
   paymentMethod: "pix" | "cash" | "card" | "transfer" | "boleto" | null;
+  serviceOrderId: string | null;
   serviceOrder: string | null;
   createdAt: string;
 };
 
+export type CustomerServiceHistory = {
+  companyId: string;
+  financialEntryId: string;
+  serviceOrderId: string;
+  customerId: string;
+  serviceOrderNumber: string;
+  serviceDate: string;
+  serviceType: ServiceOrder["serviceType"];
+  description: string;
+  amount: number;
+  paidAt: string;
+};
+
 export type FinanceEntryInput = Omit<
   FinanceEntry,
-  "id" | "status" | "createdAt" | "counterparty" | "serviceOrder"
+  | "id"
+  | "status"
+  | "createdAt"
+  | "counterparty"
+  | "serviceOrder"
+  | "serviceOrderId"
 > & {
   counterparty?: string;
   serviceOrder?: string | null;
@@ -82,8 +101,20 @@ export type ServiceOrder = {
 
 export type ServiceOrderInput = Omit<
   ServiceOrder,
-  "id" | "number" | "customerName" | "status" | "createdAt"
->;
+  | "id"
+  | "number"
+  | "customerName"
+  | "status"
+  | "createdAt"
+  | "phone"
+  | "equipment"
+  | "address"
+  | "date"
+  | "problem"
+> &
+  Partial<
+    Pick<ServiceOrder, "phone" | "equipment" | "address" | "date" | "problem">
+  >;
 
 export type Appointment = {
   id: string;
@@ -170,6 +201,12 @@ export const operationsApi = {
       "/client/customers",
     );
     return response.customers;
+  },
+  async getCustomerServiceHistory(customerId: string) {
+    const response = await apiRequest<{ history: CustomerServiceHistory[] }>(
+      `/client/customers/${customerId}/service-history`,
+    );
+    return response.history;
   },
   async createCustomer(input: CustomerInput) {
     const response = await apiRequest<{ customer: Customer }>(

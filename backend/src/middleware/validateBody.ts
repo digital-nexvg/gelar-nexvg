@@ -1,10 +1,14 @@
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import type { ZodType } from "zod";
 import { AppError } from "../domain/errors.js";
 
-export function validateBody<T>(schema: ZodType<T>): RequestHandler {
+type BodySchema<T> = ZodType<T> | ((request: Request) => ZodType<T>);
+
+export function validateBody<T>(schema: BodySchema<T>): RequestHandler {
   return (request, _response, next) => {
-    const result = schema.safeParse(request.body);
+    const requestSchema =
+      typeof schema === "function" ? schema(request) : schema;
+    const result = requestSchema.safeParse(request.body);
     if (!result.success) {
       next(
         new AppError(

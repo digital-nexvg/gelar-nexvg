@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   appointmentSchema,
   customerSchema,
+  customerServiceHistorySchema,
   financialEntrySchema,
   inventoryItemSchema,
   inventoryMovementSchema,
@@ -66,6 +67,7 @@ export const dataStoreSchema = z
     inventoryItems: z.array(inventoryItemSchema).default([]),
     inventoryMovements: z.array(inventoryMovementSchema).default([]),
     serviceOrderMaterials: z.array(serviceOrderMaterialSchema).default([]),
+    customerServiceHistory: z.array(customerServiceHistorySchema).default([]),
   })
   .strict();
 
@@ -99,5 +101,6 @@ export function newDataStore(): DataStore {
     inventoryItems: [],
     inventoryMovements: [],
     serviceOrderMaterials: [],
+    customerServiceHistory: [],
   };
 }

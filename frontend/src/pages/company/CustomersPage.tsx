@@ -1,0 +1,330 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams, useOutletContext } from "react-router-dom";
+import { PageHeader } from "../../components/PageHeader";
+import { ApiError, type CompanySessionUser } from "../../services/api";
+import {
+  operationsApi,
+  type Customer,
+  type CustomerServiceHistory,
+  type ServiceOrder,
+} from "../../services/operationsApi";
+import { COMPANY_ROUTES } from "../../types/navigation";
+import "../../styles/customers.css";
+
+const PAGE_SIZE = 15;
+
+const currency = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+
+const serviceLabels: Record<ServiceOrder["serviceType"], string> = {
+  installation: "Instalação",
+  preventive: "Manutenção preventiva",
+  corrective: "Manutenção corretiva",
+  cleaning: "Higienização",
+  repair: "Reparo",
+  window_film: "Instalação de insulfilm",
+  windshield_replacement: "Troca de para-brisa",
+  multimedia_installation: "Instalação de multimídia",
+  alarm_lock_installation: "Instalação de alarmes e travas",
+  hitch_cover_installation: "Instalação de engates e capotas",
+  power_window_installation: "Instalação de vidro elétrico",
+  other_automotive: "Outro serviço automotivo",
+};
+
+function formatDate(value: string) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(year, month - 1, day));
+}
+
+function normalizeSearch(value: string) {
+  return value
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR");
+}
+
+function vehicleSummary(customer: Customer) {
+  return [
+    customer.vehiclePlate,
+    [customer.vehicleMake, customer.vehicleModel].filter(Boolean).join(" "),
+    customer.vehicleYear,
+    customer.vehicleColor,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export function CustomersPage() {
+  const sessionUser = useOutletContext<CompanySessionUser>();
+  const { customerId } = useParams();
+  const isAutomotive = sessionUser.company.segment === "automotive";
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [history, setHistory] = useState<CustomerServiceHistory[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    operationsApi
+      .getCustomers()
+      .then((result) => {
+        if (active) setCustomers(result);
+      })
+      .catch((requestError: unknown) => {
+        if (active) setError(getErrorMessage(requestError));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectedCustomer = customers.find(
+    (customer) => customer.id === customerId,
+  );
+
+  useEffect(() => {
+    if (!selectedCustomer) {
+      setHistory([]);
+      return;
+    }
+
+    let active = true;
+    setHistoryLoading(true);
+    setError("");
+    operationsApi
+      .getCustomerServiceHistory(selectedCustomer.id)
+      .then((result) => {
+        if (active) setHistory(result);
+      })
+      .catch((requestError: unknown) => {
+        if (active) setError(getErrorMessage(requestError));
+      })
+      .finally(() => {
+        if (active) setHistoryLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedCustomer]);
+
+  const filteredCustomers = useMemo(() => {
+    const search = normalizeSearch(query);
+    const plateSearch = query.toLocaleUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!search) return customers;
+    return customers.filter((customer) =>
+      [
+        customer.name,
+        customer.email,
+        customer.phone,
+      ].some((value) => normalizeSearch(value).includes(search)) ||
+      customer.vehiclePlate
+        .toLocaleUpperCase()
+        .replace(/[^A-Z0-9]/g, "")
+        .includes(plateSearch),
+    );
+  }, [customers, query]);
+
+  const pageCount = Math.ceil(filteredCustomers.length / PAGE_SIZE);
+  const currentPage = Math.min(page, Math.max(pageCount, 1));
+  const pageCustomers = filteredCustomers.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  );
+
+  if (customerId) {
+    if (loading) {
+      return <p className="customers-message" role="status">Carregando cadastro do cliente...</p>;
+    }
+    if (!selectedCustomer) {
+      return (
+        <div className="module-page">
+          <PageHeader
+            eyebrow="Cadastro do cliente"
+            title="Cliente não encontrado"
+            description="Este cadastro não existe ou não pertence à empresa."
+            actions={
+              <Link className="customers-back-link" to={COMPANY_ROUTES.customers}>
+                Voltar para clientes
+              </Link>
+            }
+          />
+          {error ? (
+            <p className="customers-message customers-message--error" role="alert">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      );
+    }
+
+    return (
+      <div className="module-page">
+        <PageHeader
+          eyebrow={isAutomotive ? "Cadastro do cliente e veículo" : "Cadastro do cliente"}
+          title={selectedCustomer.name}
+          description={vehicleSummary(selectedCustomer) || selectedCustomer.email || selectedCustomer.phone || "Dados do cliente"}
+          actions={
+            <Link className="customers-back-link" to={COMPANY_ROUTES.customers}>
+              Voltar para clientes
+            </Link>
+          }
+        />
+        <section className="panel customer-detail" aria-labelledby="customer-history-title">
+          <div className="panel__heading">
+            <div>
+              <h2 id="customer-history-title">Histórico de serviços</h2>
+              <p>
+                Vincule a receita à ordem de serviço no financeiro; o registro é criado quando ela for marcada como paga.
+              </p>
+            </div>
+            <span className="panel__count">{history.length} registros</span>
+          </div>
+          {error ? <p className="customers-message customers-message--error" role="alert">{error}</p> : null}
+          {historyLoading ? (
+            <p className="customers-message" role="status">Carregando histórico...</p>
+          ) : history.length ? (
+            <ul className="customer-history-list">
+              {history.map((record) => (
+                <li className="customer-history-item" key={record.financialEntryId}>
+                  <div className="customer-history-item__service">
+                    <strong>{serviceLabels[record.serviceType]}</strong>
+                    <span>{record.description}</span>
+                    <small>{record.serviceOrderNumber}</small>
+                  </div>
+                  <time dateTime={record.serviceDate}>{formatDate(record.serviceDate)}</time>
+                  <strong className="customer-history-item__amount">{currency.format(record.amount)}</strong>
+                </li>
+              ))}
+            </ul>
+          ) : !error ? (
+            <p className="customers-message">
+              Ainda não há serviços pagos vinculados a este cliente.
+            </p>
+          ) : null}
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="module-page">
+      <PageHeader
+        eyebrow="Relacionamento"
+        title={isAutomotive ? "Clientes e veículos" : "Clientes"}
+        description={
+          isAutomotive
+            ? "Pesquise clientes pela placa e consulte os serviços registrados."
+            : "Consulte e encontre os clientes cadastrados na empresa."
+        }
+        actions={
+          <Link className="customers-create-link" to={COMPANY_ROUTES.customerRegistration}>
+            Cadastrar cliente
+          </Link>
+        }
+      />
+      <section className="panel customers-panel" aria-labelledby="customers-list-title">
+        <div className="panel__heading">
+          <div>
+            <h2 id="customers-list-title">{isAutomotive ? "Clientes e veículos" : "Lista de clientes"}</h2>
+            <p>Exibindo até {PAGE_SIZE} clientes por página.</p>
+          </div>
+          <span className="panel__count">{filteredCustomers.length} clientes</span>
+        </div>
+        <label className="customers-search">
+          <span>{isAutomotive ? "Buscar pela placa ou nome do cliente" : "Buscar cliente"}</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(1);
+            }}
+            placeholder={isAutomotive ? "Ex.: ABC1D23" : "Nome, e-mail ou telefone"}
+          />
+        </label>
+        {error ? <p className="customers-message customers-message--error" role="alert">{error}</p> : null}
+        {loading ? (
+          <p className="customers-message" role="status">Carregando clientes...</p>
+        ) : pageCustomers.length ? (
+          <>
+            <ul className="customers-list">
+              {pageCustomers.map((customer) => (
+                <li key={customer.id}>
+                  <Link className="customer-list-link" to={`${COMPANY_ROUTES.customers}/${customer.id}`}>
+                    <span className="customer-list-link__avatar" aria-hidden="true">
+                      {customer.name.split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join("").toUpperCase()}
+                    </span>
+                    <span className="customer-list-link__details">
+                      <strong>{customer.name}</strong>
+                      <span>
+                        {isAutomotive
+                          ? vehicleSummary(customer) || customer.phone || customer.email
+                          : [customer.phone, customer.email].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                    <span className="customer-list-link__arrow" aria-hidden="true">›</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {pageCount > 1 ? (
+              <nav className="customers-pagination" aria-label="Páginas de clientes">
+                <button
+                  type="button"
+                  onClick={() => setPage(currentPage - 1)}
+                  disabled={currentPage === 1}
+                >
+                  Anterior
+                </button>
+                {Array.from({ length: pageCount }, (_, index) => index + 1).map((pageNumber) => (
+                  <button
+                    type="button"
+                    key={pageNumber}
+                    aria-label={`Página ${pageNumber}`}
+                    aria-current={pageNumber === currentPage ? "page" : undefined}
+                    onClick={() => setPage(pageNumber)}
+                  >
+                    {pageNumber}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setPage(currentPage + 1)}
+                  disabled={currentPage === pageCount}
+                >
+                  Próxima
+                </button>
+              </nav>
+            ) : null}
+          </>
+        ) : (
+          <p className="customers-message">
+            {query
+              ? "Nenhum cliente corresponde à pesquisa."
+              : "Nenhum cliente cadastrado ainda."}
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function getErrorMessage(error: unknown) {
+  if (error instanceof ApiError || error instanceof Error) return error.message;
+  return "Não foi possível carregar os dados dos clientes.";
+}

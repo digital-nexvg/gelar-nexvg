@@ -15,6 +15,7 @@ import {
 import type {
   Appointment,
   Customer,
+  CustomerServiceHistory,
   FinancialEntry,
   InventoryItem,
   InventoryMovement,
@@ -167,6 +168,9 @@ export class JsonIdentityRepository implements ApplicationRepository {
       store.serviceOrderMaterials = store.serviceOrderMaterials.filter(
         (record) => record.companyId !== id,
       );
+      store.customerServiceHistory = store.customerServiceHistory.filter(
+        (record) => record.companyId !== id,
+      );
     });
   }
 
@@ -293,6 +297,12 @@ export class JsonIdentityRepository implements ApplicationRepository {
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   }
 
+  async findFinancialEntry(companyId: string, entryId: string) {
+    return (await this.readStore()).financialEntries.find(
+      (entry) => entry.id === entryId && entry.companyId === companyId,
+    );
+  }
+
   async createFinancialEntry(
     entry: FinancialEntry,
     materials: CreateServiceOrderMaterial[],
@@ -390,6 +400,7 @@ export class JsonIdentityRepository implements ApplicationRepository {
     companyId: string,
     entryId: string,
     status: "pending" | "paid",
+    serviceHistory?: CustomerServiceHistory,
   ) {
     await this.mutate((store) => {
       const entry = store.financialEntries.find(
@@ -403,7 +414,28 @@ export class JsonIdentityRepository implements ApplicationRepository {
         );
       }
       entry.status = status;
+      if (
+        serviceHistory &&
+        !store.customerServiceHistory.some(
+          (history) =>
+            history.financialEntryId === serviceHistory.financialEntryId,
+        )
+      ) {
+        store.customerServiceHistory.push(serviceHistory);
+      }
     });
+  }
+
+  async listCustomerServiceHistory(companyId: string, customerId: string) {
+    return (await this.readStore()).customerServiceHistory
+      .filter(
+        (record) =>
+          record.companyId === companyId && record.customerId === customerId,
+      )
+      .sort((left, right) =>
+        right.serviceDate.localeCompare(left.serviceDate) ||
+        right.paidAt.localeCompare(left.paidAt),
+      );
   }
 
   async listServiceOrders(companyId: string) {

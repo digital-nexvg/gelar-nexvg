@@ -225,20 +225,23 @@ describe("authentication and company access", () => {
       vehicleModel: "Civic",
     });
 
+    const today = new Date().toISOString().slice(0, 10);
     const serviceOrder = await clientAgent
       .post("/api/v1/client/service-orders")
       .send({
         customerId: createdCustomer.body.customer.id,
-        phone: "11999990000",
         serviceType: "window_film",
-        equipment: "Honda Civic 2022",
-        address: "Rua Central, 100",
-        date: new Date().toISOString().slice(0, 10),
         priority: "normal",
-        problem: "Aplicação de película nos vidros laterais.",
       })
       .expect(201);
-    expect(serviceOrder.body.order.serviceType).toBe("window_film");
+    expect(serviceOrder.body.order).toMatchObject({
+      serviceType: "window_film",
+      phone: "11999990000",
+      equipment: "ABC1D23 · Honda Civic · 2022",
+      date: today,
+      address: "",
+      problem: "",
+    });
 
     const inventoryItem = await clientAgent
       .post("/api/v1/client/inventory/items")
@@ -254,7 +257,6 @@ describe("authentication and company access", () => {
     expect(inventoryItem.body.item.category).toBe("automotive");
     expect(inventoryItem.body.item.unitCost).toBe(10.5);
 
-    const today = new Date().toISOString().slice(0, 10);
     const financialEntry = await clientAgent
       .post("/api/v1/client/financial-entries")
       .send({
@@ -273,6 +275,42 @@ describe("authentication and company access", () => {
     expect(financialEntry.body.entry.serviceOrder).toBe(
       serviceOrder.body.order.number,
     );
+    expect(financialEntry.body.entry.serviceOrderId).toBe(
+      serviceOrder.body.order.id,
+    );
+    const emptyCustomerServiceHistory = await clientAgent
+      .get(`/api/v1/client/customers/${createdCustomer.body.customer.id}/service-history`)
+      .expect(200);
+    expect(emptyCustomerServiceHistory.body.history).toHaveLength(0);
+
+    await clientAgent
+      .patch(`/api/v1/client/financial-entries/${financialEntry.body.entry.id}/status`)
+      .send({ status: "paid" })
+      .expect(204);
+    const customerServiceHistory = await clientAgent
+      .get(`/api/v1/client/customers/${createdCustomer.body.customer.id}/service-history`)
+      .expect(200);
+    expect(customerServiceHistory.body.history).toMatchObject([
+      {
+        financialEntryId: financialEntry.body.entry.id,
+        serviceOrderId: serviceOrder.body.order.id,
+        customerId: createdCustomer.body.customer.id,
+        serviceOrderNumber: serviceOrder.body.order.number,
+        serviceDate: today,
+        serviceType: "window_film",
+        description: "Aplicação de película",
+        amount: 400,
+      },
+    ]);
+
+    await clientAgent
+      .patch(`/api/v1/client/financial-entries/${financialEntry.body.entry.id}/status`)
+      .send({ status: "paid" })
+      .expect(204);
+    const unchangedServiceHistory = await clientAgent
+      .get(`/api/v1/client/customers/${createdCustomer.body.customer.id}/service-history`)
+      .expect(200);
+    expect(unchangedServiceHistory.body.history).toHaveLength(1);
 
     const updatedInventory = await clientAgent
       .get("/api/v1/client/inventory/items")
@@ -489,6 +527,15 @@ describe("authentication and company access", () => {
     await southClient
       .get("/api/v1/client/financial-entries")
       .expect(200, { entries: [] });
+
+    await northClient
+      .post("/api/v1/client/service-orders")
+      .send({
+        customerId: customer.body.customer.id,
+        serviceType: "preventive",
+        priority: "normal",
+      })
+      .expect(400);
 
     const order = await northClient
       .post("/api/v1/client/service-orders")

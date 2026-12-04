@@ -17,6 +17,7 @@ const navigationItems: Array<{
   icon: ModuleIconName;
 }> = [
   { to: COMPANY_ROUTES.dashboard, label: "Visão geral", icon: "dashboard" },
+  { to: COMPANY_ROUTES.customers, label: "Clientes", icon: "clients" },
   { to: COMPANY_ROUTES.finance, label: "Financeiro", icon: "finance" },
   { to: COMPANY_ROUTES.serviceOrders, label: "Ordens de serviço", icon: "orders" },
   { to: COMPANY_ROUTES.schedule, label: "Agendamentos", icon: "schedule" },
@@ -130,7 +131,9 @@ export function CompanyLayout() {
               >
                 <ModuleIcon name={item.icon} />
                 <span>
-                  {isAutomotive && item.to === COMPANY_ROUTES.schedule
+                  {isAutomotive && item.to === COMPANY_ROUTES.customers
+                    ? "Clientes e veículos"
+                    : isAutomotive && item.to === COMPANY_ROUTES.schedule
                     ? "Agenda"
                     : isAutomotive && item.to === COMPANY_ROUTES.inventory
                       ? "Peças e estoque"

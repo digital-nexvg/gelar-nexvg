@@ -1,6 +1,7 @@
 import type {
   Appointment,
   Customer,
+  CustomerServiceHistory,
   FinancialEntry,
   InventoryItem,
   InventoryMovement,
@@ -15,6 +16,10 @@ export interface OperationalRepository {
   createCustomer(customer: Customer): Promise<void>;
 
   listFinancialEntries(companyId: string): Promise<FinancialEntry[]>;
+  findFinancialEntry(
+    companyId: string,
+    entryId: string,
+  ): Promise<FinancialEntry | undefined>;
   createFinancialEntry(
     entry: FinancialEntry,
     materials: CreateServiceOrderMaterial[],
@@ -23,7 +28,12 @@ export interface OperationalRepository {
     companyId: string,
     entryId: string,
     status: "pending" | "paid",
+    serviceHistory?: CustomerServiceHistory,
   ): Promise<void>;
+  listCustomerServiceHistory(
+    companyId: string,
+    customerId: string,
+  ): Promise<CustomerServiceHistory[]>;
 
   listServiceOrders(companyId: string): Promise<ServiceOrder[]>;
   findServiceOrder(companyId: string, orderId: string): Promise<ServiceOrder | undefined>;

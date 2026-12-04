@@ -363,33 +363,26 @@ function getFormDefinition(
       title: "Nova ordem de serviço",
       description:
         "Registre instalações, insulfilm, troca de vidros e acessórios automotivos.",
-      fields: definition.fields.map((field) => {
-        if (field.name === "customerId") {
-          return { ...field, label: "Cliente / veículo" };
-        }
-        if (field.name === "serviceType" && field.kind === "select") {
-          return {
-            ...field,
-            label: "Serviço solicitado",
-            options: [...automotiveServiceOptions],
-          };
-        }
-        if (field.name === "equipment") {
-          return {
-            ...field,
-            label: "Veículo / serviço detalhado",
-            placeholder: "Ex.: Civic 2022 — multimídia de 9 polegadas",
-          };
-        }
-        if (field.name === "problem") {
-          return {
-            ...field,
-            label: "Detalhes do serviço",
-            placeholder: "Descreva o que será instalado, trocado ou reparado.",
-          };
-        }
-        return field;
-      }),
+      fields: definition.fields
+        .filter(
+          (field) => !["phone", "address", "equipment"].includes(field.name),
+        )
+        .map((field) => {
+          if (field.name === "customerId") {
+            return { ...field, label: "Cliente / veículo" };
+          }
+          if (field.name === "serviceType" && field.kind === "select") {
+            return {
+              ...field,
+              label: "Serviço solicitado",
+              options: [...automotiveServiceOptions],
+            };
+          }
+          if (field.name === "date" || field.name === "problem") {
+            return { ...field, required: false };
+          }
+          return field;
+        }),
     };
   }
 
@@ -902,7 +895,7 @@ async function submitRegistration(
   if (formType === "serviceOrder") {
     await operationsApi.createServiceOrder({
       customerId: formValue(values, "customerId"),
-      phone: formValue(values, "phone"),
+      phone: formValue(values, "phone") || undefined,
       serviceType: choice(
         values,
         "serviceType",
@@ -919,16 +912,16 @@ async function submitRegistration(
           : ["installation", "preventive", "corrective", "cleaning", "repair"],
         "tipo de serviço",
       ),
-      equipment: formValue(values, "equipment"),
-      address: formValue(values, "address"),
-      date: formValue(values, "date"),
+      equipment: formValue(values, "equipment") || undefined,
+      address: formValue(values, "address") || undefined,
+      date: formValue(values, "date") || undefined,
       priority: choice(
         values,
         "priority",
         ["normal", "high", "urgent"],
         "prioridade",
       ),
-      problem: formValue(values, "problem"),
+      problem: formValue(values, "problem") || undefined,
     });
     return;
   }

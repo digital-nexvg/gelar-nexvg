@@ -227,6 +227,33 @@ const tenantMigrations: Migration[] = [
         ON service_order_materials (date)`,
     ],
   },
+  {
+    version: "005_customer_service_history",
+    statements: [
+      `ALTER TABLE financial_entries
+       ADD COLUMN service_order_id uuid REFERENCES service_orders(id)`,
+      `UPDATE financial_entries AS entry
+       SET service_order_id = service_order.id
+       FROM service_orders AS service_order
+       WHERE entry.service_order = service_order.number
+         AND entry.customer_id = service_order.customer_id`,
+      `CREATE INDEX financial_entries_service_order_id_index
+       ON financial_entries (service_order_id)`,
+      `CREATE TABLE customer_service_history (
+        financial_entry_id uuid PRIMARY KEY REFERENCES financial_entries(id),
+        service_order_id uuid NOT NULL REFERENCES service_orders(id),
+        customer_id uuid NOT NULL REFERENCES customers(id),
+        service_order_number text NOT NULL,
+        service_date date NOT NULL,
+        service_type text NOT NULL,
+        description text NOT NULL,
+        amount numeric(14, 2) NOT NULL CHECK (amount > 0),
+        paid_at timestamptz NOT NULL
+      )`,
+      `CREATE INDEX customer_service_history_customer_date_index
+       ON customer_service_history (customer_id, service_date DESC)`,
+    ],
+  },
 ];
 
 export async function applyControlPlaneMigrations(pool: Pool) {

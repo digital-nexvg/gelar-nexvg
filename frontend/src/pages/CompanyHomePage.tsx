@@ -6,7 +6,6 @@ import { PageHeader } from "../components/PageHeader";
 import { ApiError, type CompanySessionUser } from "../services/api";
 import {
   operationsApi,
-  type Customer,
   type DashboardSummary,
 } from "../services/operationsApi";
 import { COMPANY_ROUTES } from "../types/navigation";
@@ -66,17 +65,15 @@ export function CompanyHomePage() {
   const sessionUser = useOutletContext<CompanySessionUser>();
   const isAutomotive = sessionUser.company.segment === "automotive";
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
-  const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
-    Promise.all([operationsApi.getDashboard(), operationsApi.getCustomers()])
-      .then(([dashboard, companyCustomers]) => {
+    operationsApi.getDashboard()
+      .then((dashboard) => {
         if (active) {
           setSummary(dashboard);
-          setCustomers(companyCustomers);
         }
       })
       .catch((requestError: unknown) => {
@@ -108,6 +105,11 @@ export function CompanyHomePage() {
             : "Acompanhe a operação e acesse os módulos de gestão da sua empresa."
         }
       />
+      {error ? (
+        <p className="module-request-error" role="alert">
+          {error}
+        </p>
+      ) : null}
       <section
         className="metrics-grid metrics-grid--five"
         aria-label="Resumo financeiro do mês"
@@ -172,78 +174,6 @@ export function CompanyHomePage() {
           </Link>
         ))}
       </section>
-      <section
-        className="panel overview-clients"
-        aria-labelledby="overview-clients-title"
-      >
-        <div className="panel__heading">
-          <div>
-            <h2 id="overview-clients-title">
-              {isAutomotive ? "Clientes e veículos" : "Clientes"}
-            </h2>
-            <p>
-              {isAutomotive
-                ? "Consulte proprietários e os veículos cadastrados."
-                : "Lista de clientes da empresa"}
-            </p>
-          </div>
-          <div className="overview-clients__actions">
-            <span className="panel__count">
-              {summary?.customerCount ?? customers.length} clientes
-            </span>
-            <Link
-              className="overview-clients__add-link"
-              to={COMPANY_ROUTES.customerRegistration}
-            >
-              Cadastrar
-            </Link>
-          </div>
-        </div>
-        {loading ? (
-          <p className="overview-clients__message" role="status">
-            Carregando clientes...
-          </p>
-        ) : error ? (
-          <p className="overview-clients__message overview-clients__message--error" role="alert">
-            {error}
-          </p>
-        ) : customers.length ? (
-          <ul className="overview-clients__list">
-            {customers.map((client) => (
-              <li className="overview-clients__item" key={client.id}>
-                <span className="overview-clients__avatar" aria-hidden="true">
-                  {client.name
-                    .split(" ")
-                    .slice(0, 2)
-                    .map((part) => part.charAt(0))
-                    .join("")
-                    .toUpperCase()}
-                </span>
-                <span className="overview-clients__details">
-                  <strong className="overview-clients__name">{client.name}</strong>
-                  <span>
-                    {isAutomotive
-                      ? vehicleSummary(client) || client.email
-                      : client.email}
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="overview-clients__message">
-            {isAutomotive
-              ? "Nenhum cliente ou veículo cadastrado. "
-              : "Nenhum cliente cadastrado. "}
-            <Link to={COMPANY_ROUTES.customerRegistration}>
-              Cadastrar primeiro cliente
-            </Link>
-          </p>
-        )}
-        <p className="panel__footnote">
-          Dados separados por empresa e salvos no armazenamento local de desenvolvimento.
-        </p>
-      </section>
       <aside className="overview-notice">
         <span className="overview-notice__indicator" />
         <p>
@@ -256,15 +186,6 @@ export function CompanyHomePage() {
       </aside>
     </div>
   );
-}
-
-function vehicleSummary(customer: Customer) {
-  const details = [
-    customer.vehiclePlate,
-    [customer.vehicleMake, customer.vehicleModel].filter(Boolean).join(" "),
-    customer.vehicleYear,
-  ].filter(Boolean);
-  return details.join(" · ");
 }
 
 function getErrorMessage(error: unknown) {

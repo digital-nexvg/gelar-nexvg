@@ -8,9 +8,11 @@ import type {
   CreateInventoryMovement,
   CreateServiceOrder,
   Appointment,
+  Customer,
   FinancialEntry,
   ServiceOrder,
   CreateServiceOrderMaterial,
+  CustomerServiceHistory,
 } from "../domain/operations.js";
 import type { OperationalRepository } from "../repositories/OperationalRepository.js";
 
@@ -89,6 +91,7 @@ export class OperationalService {
       id: randomUUID(),
       companyId,
       customerId: input.customerId ?? null,
+      serviceOrderId: serviceOrder?.id ?? null,
       counterparty,
       description: input.description,
       kind: input.kind,
@@ -100,6 +103,13 @@ export class OperationalService {
       serviceOrder: (serviceOrder?.number ?? input.serviceOrder) || null,
       createdAt: new Date().toISOString(),
     };
+    if (serviceOrder && serviceOrder.customerId !== entry.customerId) {
+      throw new AppError(
+        400,
+        "SERVICE_ORDER_CUSTOMER_MISMATCH",
+        "A ordem de serviço deve pertencer ao cliente selecionado.",
+      );
+    }
     const materials: CreateServiceOrderMaterial[] = input.materials.map(
       (material) => ({
         id: randomUUID(),
@@ -116,12 +126,76 @@ export class OperationalService {
     return entry;
   }
 
-  updateFinancialEntryStatus(
+  async updateFinancialEntryStatus(
     companyId: string,
     entryId: string,
     status: "pending" | "paid",
   ) {
-    return this.repository.updateFinancialEntryStatus(companyId, entryId, status);
+    const entry = await this.repository.findFinancialEntry(companyId, entryId);
+    if (!entry) {
+      throw new AppError(
+        404,
+        "FINANCIAL_ENTRY_NOT_FOUND",
+        "Lançamento financeiro não encontrado.",
+      );
+    }
+
+    let serviceHistory: CustomerServiceHistory | undefined;
+    if (
+      status === "paid" &&
+      entry.kind === "income" &&
+      entry.customerId
+    ) {
+      let order: ServiceOrder | undefined;
+      if (entry.serviceOrderId) {
+        order = await this.repository.findServiceOrder(
+          companyId,
+          entry.serviceOrderId,
+        );
+        if (!order || order.customerId !== entry.customerId) {
+          throw new AppError(
+            409,
+            "SERVICE_ORDER_CUSTOMER_MISMATCH",
+            "A ordem de serviço não corresponde ao cliente do lançamento.",
+          );
+        }
+      } else if (entry.serviceOrder) {
+        order = (await this.repository.listServiceOrders(companyId)).find(
+          (candidate) =>
+            candidate.number === entry.serviceOrder &&
+            candidate.customerId === entry.customerId,
+        );
+      }
+      if (order) {
+        serviceHistory = {
+          companyId,
+          financialEntryId: entry.id,
+          serviceOrderId: order.id,
+          customerId: entry.customerId,
+          serviceOrderNumber: order.number,
+          serviceDate: order.date,
+          serviceType: order.serviceType,
+          description: entry.description,
+          amount: entry.amount,
+          paidAt: new Date().toISOString(),
+        };
+      }
+    }
+
+    return this.repository.updateFinancialEntryStatus(
+      companyId,
+      entryId,
+      status,
+      serviceHistory,
+    );
+  }
+
+  async listCustomerServiceHistory(companyId: string, customerId: string) {
+    const customer = await this.repository.findCustomer(companyId, customerId);
+    if (!customer) {
+      throw new AppError(404, "CUSTOMER_NOT_FOUND", "Cliente não encontrado.");
+    }
+    return this.repository.listCustomerServiceHistory(companyId, customerId);
   }
 
   async listServiceOrders(companyId: string) {
@@ -136,14 +210,28 @@ export class OperationalService {
     }));
   }
 
-  async createServiceOrder(companyId: string, input: CreateServiceOrder) {
+  async createServiceOrder(
+    companyId: string,
+    input: CreateServiceOrder,
+    isAutomotive: boolean,
+  ) {
+    const customer = await this.repository.findCustomer(
+      companyId,
+      input.customerId,
+    );
+    if (!customer) {
+      throw new AppError(404, "CUSTOMER_NOT_FOUND", "Cliente não encontrado.");
+    }
+
     const order: Omit<ServiceOrder, "number"> = {
       id: randomUUID(),
       companyId,
       customerId: input.customerId,
-      phone: input.phone,
+      phone: isAutomotive ? input.phone || customer.phone : input.phone,
       serviceType: input.serviceType,
-      equipment: input.equipment,
+      equipment: isAutomotive
+        ? input.equipment || customerVehicleDetails(customer)
+        : input.equipment,
       address: input.address,
       date: input.date,
       priority: input.priority,
@@ -152,13 +240,9 @@ export class OperationalService {
       createdAt: new Date().toISOString(),
     };
     const created = await this.repository.createServiceOrder(order);
-    const customer = await this.repository.findCustomer(
-      companyId,
-      created.customerId,
-    );
     return {
       ...created,
-      customerName: customer?.name ?? "Cliente não encontrado",
+      customerName: customer.name,
     };
   }
 
@@ -325,6 +409,17 @@ export class OperationalService {
 
 function sumAmounts(entries: Array<{ amount: number }>) {
   return entries.reduce((total, entry) => total + entry.amount, 0);
+}
+
+function customerVehicleDetails(customer: Customer) {
+  return [
+    customer.vehiclePlate,
+    [customer.vehicleMake, customer.vehicleModel].filter(Boolean).join(" "),
+    customer.vehicleYear,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+    .slice(0, 120);
 }
 
 function roundCurrency(amount: number) {
