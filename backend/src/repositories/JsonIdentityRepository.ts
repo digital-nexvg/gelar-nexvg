@@ -20,6 +20,7 @@ import type {
   InventoryMovement,
   ServiceOrder,
 } from "../domain/operations.js";
+import type { CreateServiceOrderMaterial } from "../domain/operations.js";
 import { AppError, ConflictError } from "../domain/errors.js";
 import type { ApplicationRepository } from "./ApplicationRepository.js";
 
@@ -163,6 +164,9 @@ export class JsonIdentityRepository implements ApplicationRepository {
       store.inventoryMovements = store.inventoryMovements.filter(
         (record) => record.companyId !== id,
       );
+      store.serviceOrderMaterials = store.serviceOrderMaterials.filter(
+        (record) => record.companyId !== id,
+      );
     });
   }
 
@@ -289,7 +293,10 @@ export class JsonIdentityRepository implements ApplicationRepository {
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   }
 
-  async createFinancialEntry(entry: FinancialEntry) {
+  async createFinancialEntry(
+    entry: FinancialEntry,
+    materials: CreateServiceOrderMaterial[],
+  ) {
     await this.mutate((store) => {
       assertCompanyExists(store, entry.companyId);
       if (
@@ -302,7 +309,80 @@ export class JsonIdentityRepository implements ApplicationRepository {
       ) {
         throw new AppError(404, "CUSTOMER_NOT_FOUND", "Cliente não encontrado.");
       }
+
+      const orderId = materials[0]?.serviceOrderId;
+      const order = orderId
+        ? store.serviceOrders.find(
+            (item) =>
+              item.id === orderId && item.companyId === entry.companyId,
+          )
+        : undefined;
+      if (materials.length > 0 && !order) {
+        throw new AppError(
+          404,
+          "SERVICE_ORDER_NOT_FOUND",
+          "Ordem de serviço não encontrada.",
+        );
+      }
+
+      const items = new Map(
+        materials.map((material) => {
+          const item = store.inventoryItems.find(
+            (record) =>
+              record.id === material.itemId &&
+              record.companyId === entry.companyId,
+          );
+          if (!item) {
+            throw new AppError(
+              404,
+              "INVENTORY_ITEM_NOT_FOUND",
+              "Item não encontrado no estoque.",
+            );
+          }
+          return [material.itemId, item] as const;
+        }),
+      );
+      const requiredQuantities = new Map<string, number>();
+      for (const material of materials) {
+        requiredQuantities.set(
+          material.itemId,
+          Number(
+            (
+              (requiredQuantities.get(material.itemId) ?? 0) +
+              material.quantity
+            ).toFixed(3),
+          ),
+        );
+      }
+      for (const [itemId, quantity] of requiredQuantities) {
+        const item = items.get(itemId)!;
+        if (quantity > item.quantity) {
+          throw new AppError(
+            409,
+            "INSUFFICIENT_STOCK",
+            `Estoque insuficiente para ${item.name}.`,
+          );
+        }
+      }
+
       store.financialEntries.push(entry);
+      for (const material of materials) {
+        const item = items.get(material.itemId)!;
+        item.quantity = Number((item.quantity - material.quantity).toFixed(3));
+        store.inventoryMovements.push({
+          id: randomUUID(),
+          companyId: entry.companyId,
+          itemId: item.id,
+          kind: "out",
+          quantity: material.quantity,
+          reference: `Consumo de material - ${order!.number}`,
+          createdAt: entry.createdAt,
+        });
+        store.serviceOrderMaterials.push({
+          ...material,
+          unitCost: item.unitCost,
+        });
+      }
     });
   }
 
@@ -330,6 +410,12 @@ export class JsonIdentityRepository implements ApplicationRepository {
     return (await this.readStore()).serviceOrders
       .filter((order) => order.companyId === companyId)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+  }
+
+  async findServiceOrder(companyId: string, orderId: string) {
+    return (await this.readStore()).serviceOrders.find(
+      (order) => order.id === orderId && order.companyId === companyId,
+    );
   }
 
   async createServiceOrder(order: Omit<ServiceOrder, "number">) {
@@ -435,6 +521,12 @@ export class JsonIdentityRepository implements ApplicationRepository {
     return (await this.readStore()).inventoryMovements
       .filter((movement) => movement.companyId === companyId)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+  }
+
+  async listServiceOrderMaterials(companyId: string) {
+    return (await this.readStore()).serviceOrderMaterials.filter(
+      (material) => material.companyId === companyId,
+    );
   }
 
   async createInventoryMovement(

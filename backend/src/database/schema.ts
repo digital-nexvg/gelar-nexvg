@@ -207,6 +207,26 @@ const tenantMigrations: Migration[] = [
        )`,
     ],
   },
+  {
+    version: "004_inventory_costs_and_service_materials",
+    statements: [
+       `ALTER TABLE inventory_items
+        ADD COLUMN unit_cost numeric(14, 2) NOT NULL DEFAULT 0
+        CHECK (unit_cost >= 0)`,
+       `CREATE TABLE service_order_materials (
+         id uuid PRIMARY KEY,
+         service_order_id uuid NOT NULL REFERENCES service_orders(id),
+         financial_entry_id uuid NOT NULL REFERENCES financial_entries(id),
+         item_id uuid NOT NULL REFERENCES inventory_items(id),
+         quantity numeric(14, 3) NOT NULL CHECK (quantity > 0),
+         unit_cost numeric(14, 2) NOT NULL CHECK (unit_cost >= 0),
+         date date NOT NULL,
+         created_at timestamptz NOT NULL
+       )`,
+       `CREATE INDEX service_order_materials_date_index
+        ON service_order_materials (date)`,
+    ],
+  },
 ];
 
 export async function applyControlPlaneMigrations(pool: Pool) {

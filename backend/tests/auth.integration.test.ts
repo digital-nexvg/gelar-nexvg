@@ -248,9 +248,83 @@ describe("authentication and company access", () => {
         unit: "meter",
         quantity: 20,
         minimum: 5,
+        unitCost: 10.5,
       })
       .expect(201);
     expect(inventoryItem.body.item.category).toBe("automotive");
+    expect(inventoryItem.body.item.unitCost).toBe(10.5);
+
+    const today = new Date().toISOString().slice(0, 10);
+    const financialEntry = await clientAgent
+      .post("/api/v1/client/financial-entries")
+      .send({
+        customerId: createdCustomer.body.customer.id,
+        description: "Aplicação de película",
+        kind: "income",
+        category: "service",
+        amount: 400,
+        dueDate: today,
+        serviceOrderId: serviceOrder.body.order.id,
+        materials: [
+          { itemId: inventoryItem.body.item.id, quantity: 2 },
+        ],
+      })
+      .expect(201);
+    expect(financialEntry.body.entry.serviceOrder).toBe(
+      serviceOrder.body.order.number,
+    );
+
+    const updatedInventory = await clientAgent
+      .get("/api/v1/client/inventory/items")
+      .expect(200);
+    expect(updatedInventory.body.items[0].quantity).toBe(18);
+
+    await clientAgent
+      .post("/api/v1/client/financial-entries")
+      .send({
+        counterparty: "Fornecedor de teste",
+        description: "Despesa operacional",
+        kind: "expense",
+        category: "other",
+        amount: 50,
+        dueDate: today,
+      })
+      .expect(201);
+
+    const dashboard = await clientAgent
+      .get("/api/v1/client/dashboard")
+      .expect(200);
+    expect(dashboard.body.summary).toMatchObject({
+      monthlyIncome: 400,
+      monthlyExpenses: 50,
+      monthlyMaterialCosts: 21,
+      netProfit: 329,
+    });
+
+    await clientAgent
+      .post("/api/v1/client/financial-entries")
+      .send({
+        customerId: createdCustomer.body.customer.id,
+        description: "Consumo acima do estoque",
+        kind: "income",
+        category: "service",
+        amount: 100,
+        dueDate: today,
+        serviceOrderId: serviceOrder.body.order.id,
+        materials: [
+          { itemId: inventoryItem.body.item.id, quantity: 100 },
+        ],
+      })
+      .expect(409);
+
+    const unchangedEntries = await clientAgent
+      .get("/api/v1/client/financial-entries")
+      .expect(200);
+    expect(unchangedEntries.body.entries).toHaveLength(2);
+    const unchangedInventory = await clientAgent
+      .get("/api/v1/client/inventory/items")
+      .expect(200);
+    expect(unchangedInventory.body.items[0].quantity).toBe(18);
   });
 
   it("does not allow a client session to use administrative endpoints", async () => {

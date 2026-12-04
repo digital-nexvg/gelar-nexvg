@@ -109,7 +109,7 @@ export function CompanyHomePage() {
         }
       />
       <section
-        className="metrics-grid metrics-grid--four"
+        className="metrics-grid metrics-grid--five"
         aria-label="Resumo financeiro do mês"
       >
         <MetricCard
@@ -135,6 +135,12 @@ export function CompanyHomePage() {
           value={summary ? currency.format(summary.pendingReceivables) : "—"}
           detail="Receitas ainda não pagas"
           tone="rose"
+        />
+        <MetricCard
+          label="Lucro líquido no mês"
+          value={summary ? currency.format(summary.netProfit) : "—"}
+          detail="Receitas menos despesas e materiais usados"
+          tone={summary && summary.netProfit < 0 ? "amber" : "teal"}
         />
       </section>
       <section className="overview-grid" aria-label="Módulos da empresa">

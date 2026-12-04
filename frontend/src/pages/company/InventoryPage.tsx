@@ -34,6 +34,11 @@ const unitLabels: Record<InventoryItem["unit"], string> = {
   liter: "L",
 };
 
+const currency = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+
 function stockStatus(item: InventoryItem): StatusValue {
   if (item.quantity < item.minimum) return "Baixo";
   if (item.quantity === item.minimum) return "Atenção";
@@ -223,6 +228,7 @@ export function InventoryPage() {
                   <th scope="col">Peça / insumo</th>
                   <th scope="col">Categoria</th>
                   <th scope="col">Disponível</th>
+                  <th scope="col">Custo unitário</th>
                   <th scope="col">Estoque mínimo</th>
                   <th scope="col">Situação</th>
                 </tr>
@@ -241,16 +247,19 @@ export function InventoryPage() {
                         <strong>{item.quantity}</strong>
                         <span>{unitLabels[item.unit]}</span>
                       </td>
+                      <td className="data-table__numeric">
+                        {currency.format(item.unitCost)}
+                      </td>
                       <td>{item.minimum} {unitLabels[item.unit]}</td>
                       <td><StatusBadge status={status} /></td>
                     </tr>
                   );
                 })}
                 {loading ? (
-                  <tr><td className="table-empty" colSpan={5}>Carregando estoque...</td></tr>
+                  <tr><td className="table-empty" colSpan={6}>Carregando estoque...</td></tr>
                 ) : null}
                 {!loading && items.length === 0 ? (
-                  <tr><td className="table-empty" colSpan={5}>Nenhum material cadastrado.</td></tr>
+                  <tr><td className="table-empty" colSpan={6}>Nenhum material cadastrado.</td></tr>
                 ) : null}
               </tbody>
             </table>

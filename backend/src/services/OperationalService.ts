@@ -10,6 +10,7 @@ import type {
   Appointment,
   FinancialEntry,
   ServiceOrder,
+  CreateServiceOrderMaterial,
 } from "../domain/operations.js";
 import type { OperationalRepository } from "../repositories/OperationalRepository.js";
 
@@ -66,6 +67,24 @@ export class OperationalService {
       counterparty = customer.name;
     }
 
+    const serviceOrder = input.serviceOrderId
+      ? await this.repository.findServiceOrder(companyId, input.serviceOrderId)
+      : undefined;
+    if (input.serviceOrderId && !serviceOrder) {
+      throw new AppError(
+        404,
+        "SERVICE_ORDER_NOT_FOUND",
+        "Ordem de serviço não encontrada.",
+      );
+    }
+    if (input.materials.length > 0 && !serviceOrder) {
+      throw new AppError(
+        400,
+        "SERVICE_ORDER_REQUIRED",
+        "Selecione uma ordem de serviço para registrar materiais utilizados.",
+      );
+    }
+
     const entry: FinancialEntry = {
       id: randomUUID(),
       companyId,
@@ -78,10 +97,22 @@ export class OperationalService {
       amount: input.amount,
       dueDate: input.dueDate,
       paymentMethod: input.paymentMethod ?? null,
-      serviceOrder: input.serviceOrder || null,
+      serviceOrder: (serviceOrder?.number ?? input.serviceOrder) || null,
       createdAt: new Date().toISOString(),
     };
-    await this.repository.createFinancialEntry(entry);
+    const materials: CreateServiceOrderMaterial[] = input.materials.map(
+      (material) => ({
+        id: randomUUID(),
+        companyId,
+        serviceOrderId: serviceOrder!.id,
+        financialEntryId: entry.id,
+        itemId: material.itemId,
+        quantity: material.quantity,
+        date: entry.dueDate,
+        createdAt: entry.createdAt,
+      }),
+    );
+    await this.repository.createFinancialEntry(entry, materials);
     return entry;
   }
 
@@ -232,12 +263,14 @@ export class OperationalService {
       orders,
       appointments,
       inventoryItems,
+      materials,
     ] = await Promise.all([
       this.repository.listCustomers(companyId),
       this.listFinancialEntries(companyId),
       this.repository.listServiceOrders(companyId),
       this.listAppointments(companyId),
       this.repository.listInventoryItems(companyId),
+      this.repository.listServiceOrderMaterials(companyId),
     ]);
     const month = new Date().toISOString().slice(0, 7);
     const monthlyIncome = sumAmounts(
@@ -250,12 +283,25 @@ export class OperationalService {
         (entry) => entry.kind === "expense" && entry.dueDate.startsWith(month),
       ),
     );
+    const monthlyMaterialCosts = roundCurrency(
+      materials
+        .filter((material) => material.date.startsWith(month))
+        .reduce(
+          (total, material) =>
+            total + material.quantity * material.unitCost,
+          0,
+        ),
+    );
     const today = new Date().toISOString().slice(0, 10);
 
     return {
       customerCount: customers.length,
       monthlyIncome,
       monthlyExpenses,
+      monthlyMaterialCosts,
+      netProfit: roundCurrency(
+        monthlyIncome - monthlyExpenses - monthlyMaterialCosts,
+      ),
       projectedBalance: monthlyIncome - monthlyExpenses,
       pendingReceivables: sumAmounts(
         entries.filter(
@@ -279,6 +325,10 @@ export class OperationalService {
 
 function sumAmounts(entries: Array<{ amount: number }>) {
   return entries.reduce((total, entry) => total + entry.amount, 0);
+}
+
+function roundCurrency(amount: number) {
+  return Math.round((amount + Number.EPSILON) * 100) / 100;
 }
 
 const recurrenceIntervalDays = {

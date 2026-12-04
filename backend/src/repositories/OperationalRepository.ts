@@ -4,8 +4,10 @@ import type {
   FinancialEntry,
   InventoryItem,
   InventoryMovement,
+  ServiceOrderMaterial,
   ServiceOrder,
 } from "../domain/operations.js";
+import type { CreateServiceOrderMaterial } from "../domain/operations.js";
 
 export interface OperationalRepository {
   listCustomers(companyId: string): Promise<Customer[]>;
@@ -13,7 +15,10 @@ export interface OperationalRepository {
   createCustomer(customer: Customer): Promise<void>;
 
   listFinancialEntries(companyId: string): Promise<FinancialEntry[]>;
-  createFinancialEntry(entry: FinancialEntry): Promise<void>;
+  createFinancialEntry(
+    entry: FinancialEntry,
+    materials: CreateServiceOrderMaterial[],
+  ): Promise<void>;
   updateFinancialEntryStatus(
     companyId: string,
     entryId: string,
@@ -21,6 +26,7 @@ export interface OperationalRepository {
   ): Promise<void>;
 
   listServiceOrders(companyId: string): Promise<ServiceOrder[]>;
+  findServiceOrder(companyId: string, orderId: string): Promise<ServiceOrder | undefined>;
   createServiceOrder(
     order: Omit<ServiceOrder, "number">,
   ): Promise<ServiceOrder>;
@@ -44,4 +50,5 @@ export interface OperationalRepository {
     itemId: string,
     movement: InventoryMovement,
   ): Promise<void>;
+  listServiceOrderMaterials(companyId: string): Promise<ServiceOrderMaterial[]>;
 }

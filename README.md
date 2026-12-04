@@ -13,7 +13,7 @@ A NEXVG contará com um ambiente administrativo central para gerenciar empresas,
 - Simplificar a gestão financeira das empresas.
 - Organizar processos operacionais.
 - Controlar serviços e ordens de serviço.
-- Facilitar o acompanhamento de receitas e despesas.
+- Facilitar o acompanhamento de receitas, despesas, custos de materiais e lucro líquido mensal.
 - Melhorar a gestão de funcionários e equipes.
 - Fornecer informações para tomada de decisões.
 
@@ -66,7 +66,7 @@ O roteamento dos dados operacionais usa o `companyId` da sessão validada no bac
 ### API disponível (`/api/v1`)
 
 - **Administrador:** login, renovação e encerramento de sessão; consulta da sessão; listagem, cadastro e exclusão permanente de empresas; consulta de usuários; criação de acessos adicionais; bloqueio e desbloqueio de empresas/usuários; redefinição de senha provisória. A exclusão permanente remove os usuários, sessões e o banco operacional da empresa.
-- **Cliente:** login, renovação e encerramento de sessão; consulta da sessão e do perfil; troca obrigatória da senha provisória no primeiro acesso; dashboard; cadastro e listagem de clientes, lançamentos financeiros, ordens de serviço, agendamentos e itens de estoque; atualização de status financeiro/OS; registro e consulta de movimentações de estoque.
+- **Cliente:** login, renovação e encerramento de sessão; consulta da sessão e do perfil; troca obrigatória da senha provisória no primeiro acesso; dashboard com lucro líquido; cadastro e listagem de clientes, lançamentos financeiros, ordens de serviço, agendamentos e itens de estoque com custo unitário; consumo opcional de materiais por OS com baixa automática; atualização de status financeiro/OS; registro e consulta de movimentações de estoque.
 
 As rotas empresariais usam a empresa vinculada à sessão validada no backend. Os registros são isolados por empresa. No cadastro de cliente, somente o nome é obrigatório; e-mail, telefone, documento e endereço são opcionais. Para o segmento automotivo, também é possível registrar placa, marca, modelo, ano e cor do veículo. Receitas, ordens e agendamentos precisam ser associados a um cliente cadastrado; o estoque inicial cria uma movimentação de entrada, e o backend impede saídas maiores que o saldo disponível.
 

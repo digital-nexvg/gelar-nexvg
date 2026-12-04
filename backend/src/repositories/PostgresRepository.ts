@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import {
   AppError,
@@ -19,7 +20,9 @@ import type {
   InventoryItem,
   InventoryMovement,
   ServiceOrder,
+  ServiceOrderMaterial,
 } from "../domain/operations.js";
+import type { CreateServiceOrderMaterial } from "../domain/operations.js";
 import { applyControlPlaneMigrations, applyTenantMigrations } from "../database/schema.js";
 import type { ApplicationRepository } from "./ApplicationRepository.js";
 
@@ -509,31 +512,112 @@ export class PostgresRepository implements ApplicationRepository {
     return result.rows.map((row) => mapFinancialEntry(row, companyId));
   }
 
-  async createFinancialEntry(entry: FinancialEntry) {
+  async createFinancialEntry(
+    entry: FinancialEntry,
+    materials: CreateServiceOrderMaterial[],
+  ) {
     const pool = await this.tenantPool(entry.companyId);
-    if (entry.customerId) {
-      await ensureCustomerExists(pool, entry.customerId);
-    }
-    await pool.query(
-      `INSERT INTO financial_entries (
-        id, customer_id, counterparty, description, kind, category, status,
-        amount, due_date, payment_method, service_order, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-      [
-        entry.id,
-        entry.customerId,
-        entry.counterparty,
-        entry.description,
-        entry.kind,
-        entry.category,
-        entry.status,
-        entry.amount,
-        entry.dueDate,
-        entry.paymentMethod,
-        entry.serviceOrder,
-        entry.createdAt,
-      ],
-    );
+    await withTransaction(pool, async (client) => {
+      if (entry.customerId) {
+        await ensureCustomerExists(client, entry.customerId);
+      }
+
+      const orderId = materials[0]?.serviceOrderId;
+      const orderResult = orderId
+        ? await client.query<{ number: string }>(
+            "SELECT number FROM service_orders WHERE id = $1",
+            [orderId],
+          )
+        : undefined;
+      const orderNumber = orderResult?.rows[0]?.number;
+      if (materials.length > 0 && !orderNumber) {
+        throw new AppError(
+          404,
+          "SERVICE_ORDER_NOT_FOUND",
+          "Ordem de serviço não encontrada.",
+        );
+      }
+
+      const requiredQuantities = new Map<string, number>();
+      for (const material of materials) {
+        requiredQuantities.set(
+          material.itemId,
+          Number(
+            (
+              (requiredQuantities.get(material.itemId) ?? 0) +
+              material.quantity
+            ).toFixed(3),
+          ),
+        );
+      }
+      const inventory = new Map<
+        string,
+        { quantity: number; unitCost: number }
+      >();
+      for (const itemId of [...requiredQuantities.keys()].sort()) {
+        const result = await client.query<{
+          quantity: string;
+          unit_cost: string;
+        }>(
+          `SELECT quantity::text AS quantity, unit_cost::text AS unit_cost
+           FROM inventory_items WHERE id = $1 FOR UPDATE`,
+          [itemId],
+        );
+        const item = result.rows[0];
+        if (!item) {
+          throw new AppError(
+            404,
+            "INVENTORY_ITEM_NOT_FOUND",
+            "Item não encontrado no estoque.",
+          );
+        }
+        const quantity = Number(item.quantity);
+        const required = requiredQuantities.get(itemId)!;
+        if (required > quantity) {
+          throw new AppError(
+            409,
+            "INSUFFICIENT_STOCK",
+            "A quantidade de material utilizada excede o estoque disponível.",
+          );
+        }
+        inventory.set(itemId, {
+          quantity,
+          unitCost: Number(item.unit_cost),
+        });
+      }
+
+      await insertFinancialEntry(client, entry);
+      const remainingQuantities = new Map(
+        [...inventory].map(([itemId, item]) => [itemId, item.quantity]),
+      );
+      for (const material of materials) {
+        const item = inventory.get(material.itemId)!;
+        const remainingQuantity = Number(
+          (
+            remainingQuantities.get(material.itemId)! -
+            material.quantity
+          ).toFixed(3),
+        );
+        remainingQuantities.set(material.itemId, remainingQuantity);
+        await client.query(
+          "UPDATE inventory_items SET quantity = $2 WHERE id = $1",
+          [material.itemId, remainingQuantity],
+        );
+        await insertInventoryMovement(client, {
+          id: randomUUID(),
+          companyId: entry.companyId,
+          itemId: material.itemId,
+          kind: "out",
+          quantity: material.quantity,
+          reference: `Consumo de material - ${orderNumber}`,
+          createdAt: entry.createdAt,
+        });
+        await insertServiceOrderMaterial(client, {
+          ...material,
+          unitCost: item.unitCost,
+        });
+      }
+    });
   }
 
   async updateFinancialEntryStatus(
@@ -561,6 +645,15 @@ export class PostgresRepository implements ApplicationRepository {
       "SELECT * FROM service_orders ORDER BY created_at DESC",
     );
     return result.rows.map((row) => mapServiceOrder(row, companyId));
+  }
+
+  async findServiceOrder(companyId: string, orderId: string) {
+    const pool = await this.tenantPool(companyId);
+    const result = await pool.query<ServiceOrderRow>(
+      "SELECT * FROM service_orders WHERE id = $1",
+      [orderId],
+    );
+    return result.rows[0] ? mapServiceOrder(result.rows[0], companyId) : undefined;
   }
 
   async createServiceOrder(order: Omit<ServiceOrder, "number">) {
@@ -647,6 +740,16 @@ export class PostgresRepository implements ApplicationRepository {
       "SELECT * FROM inventory_movements ORDER BY created_at DESC",
     );
     return result.rows.map((row) => mapInventoryMovement(row, companyId));
+  }
+
+  async listServiceOrderMaterials(companyId: string) {
+    const pool = await this.tenantPool(companyId);
+    const result = await pool.query<ServiceOrderMaterialRow>(
+      "SELECT * FROM service_order_materials ORDER BY created_at DESC",
+    );
+    return result.rows.map((row) =>
+      mapServiceOrderMaterial(row, companyId),
+    );
   }
 
   async createInventoryMovement(
@@ -832,6 +935,11 @@ export class PostgresRepository implements ApplicationRepository {
         )) {
           await insertInventoryMovement(client, movement, true);
         }
+        for (const material of store.serviceOrderMaterials.filter(
+          (record) => record.companyId === company.id,
+        )) {
+          await insertServiceOrderMaterial(client, material, true);
+        }
       });
     }
   }
@@ -987,6 +1095,7 @@ type InventoryItemRow = TenantRow & {
   unit: string;
   quantity: string | number;
   minimum: string | number;
+  unit_cost: string | number;
   supplier: string;
 };
 
@@ -995,6 +1104,15 @@ type InventoryMovementRow = TenantRow & {
   kind: string;
   quantity: string | number;
   reference: string;
+};
+
+type ServiceOrderMaterialRow = TenantRow & {
+  service_order_id: string;
+  financial_entry_id: string;
+  item_id: string;
+  quantity: string | number;
+  unit_cost: string | number;
+  date: Date | string;
 };
 
 function mapAdmin(row: AccountRow): AdminAccount {
@@ -1133,7 +1251,25 @@ function mapInventoryItem(row: InventoryItemRow, companyId: string): InventoryIt
     unit: row.unit as InventoryItem["unit"],
     quantity: Number(row.quantity),
     minimum: Number(row.minimum),
+    unitCost: Number(row.unit_cost),
     supplier: row.supplier,
+    createdAt: toTimestamp(row.created_at),
+  };
+}
+
+function mapServiceOrderMaterial(
+  row: ServiceOrderMaterialRow,
+  companyId: string,
+): ServiceOrderMaterial {
+  return {
+    id: row.id,
+    companyId,
+    serviceOrderId: row.service_order_id,
+    financialEntryId: row.financial_entry_id,
+    itemId: row.item_id,
+    quantity: Number(row.quantity),
+    unitCost: Number(row.unit_cost),
+    date: toDateKey(row.date),
     createdAt: toTimestamp(row.created_at),
   };
 }
@@ -1318,8 +1454,8 @@ async function insertInventoryItem(
 ) {
   await executor.query(
     `INSERT INTO inventory_items (
-      id, name, category, unit, quantity, minimum, supplier, created_at
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      id, name, category, unit, quantity, minimum, unit_cost, supplier, created_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
     ${ignoreConflict ? "ON CONFLICT (id) DO NOTHING" : ""}`,
     [
       item.id,
@@ -1328,8 +1464,33 @@ async function insertInventoryItem(
       item.unit,
       item.quantity,
       item.minimum,
+      item.unitCost,
       item.supplier,
       item.createdAt,
+    ],
+  );
+}
+
+async function insertServiceOrderMaterial(
+  executor: Pool | PoolClient,
+  material: ServiceOrderMaterial,
+  ignoreConflict = false,
+) {
+  await executor.query(
+    `INSERT INTO service_order_materials (
+      id, service_order_id, financial_entry_id, item_id, quantity,
+      unit_cost, date, created_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    ${ignoreConflict ? "ON CONFLICT (id) DO NOTHING" : ""}`,
+    [
+      material.id,
+      material.serviceOrderId,
+      material.financialEntryId,
+      material.itemId,
+      material.quantity,
+      material.unitCost,
+      material.date,
+      material.createdAt,
     ],
   );
 }

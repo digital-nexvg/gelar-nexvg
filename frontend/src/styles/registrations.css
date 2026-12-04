@@ -138,6 +138,92 @@
   gap: 1rem;
 }
 
+.registration-materials {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.8rem;
+  min-width: 0;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--company-line);
+  border-radius: 0.7rem;
+}
+
+.registration-materials legend {
+  padding-inline: 0.35rem;
+  color: #263d4c;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.registration-materials > p {
+  margin: 0;
+  color: #667984;
+  font-size: 0.76rem;
+  line-height: 1.5;
+}
+
+.registration-material-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(8rem, 1fr) auto;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.registration-material-row label {
+  display: grid;
+  gap: 0.42rem;
+  color: #405766;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.registration-material-row input,
+.registration-material-row select {
+  width: 100%;
+  min-height: 2.8rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #dce5e9;
+  border-radius: 0.55rem;
+  outline: none;
+  color: #233b49;
+  background: #fff;
+  font: inherit;
+  font-size: 0.84rem;
+}
+
+.registration-material-row input:focus,
+.registration-material-row select:focus {
+  border-color: var(--company-accent);
+  box-shadow: 0 0 0 3px rgb(8 126 139 / 11%);
+}
+
+.registration-material-row__remove,
+.registration-materials__add {
+  min-height: 2.6rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--company-line);
+  border-radius: 0.5rem;
+  color: var(--company-accent-dark);
+  background: #fff;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.registration-material-row__remove:hover,
+.registration-materials__add:hover {
+  border-color: #bfdbdd;
+  background: #f5fbfb;
+}
+
+.registration-material-row__remove:focus-visible,
+.registration-materials__add:focus-visible {
+  outline: 3px solid #65b9c1;
+  outline-offset: 3px;
+}
+
 .registration-form__field {
   display: grid;
   align-content: start;
@@ -262,17 +348,7 @@
   }
 
   .company-nav__submenu {
-    position: absolute;
-    z-index: 5;
-    top: calc(100% + 0.25rem);
-    left: 0;
-    min-width: 12rem;
-    margin: 0;
-    padding: 0.45rem;
-    border: 1px solid var(--company-line);
-    border-radius: 0.65rem;
-    background: #fff;
-    box-shadow: 0 0.75rem 1.5rem rgb(23 42 58 / 12%);
+    display: none;
   }
 
   .company-nav__sublink {
@@ -285,6 +361,14 @@
   .registration-options,
   .registration-form {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .registration-material-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .registration-material-row__remove {
+    justify-self: start;
   }
 
   .registration-option {

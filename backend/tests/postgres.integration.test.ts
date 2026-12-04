@@ -135,12 +135,46 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       unit: "meter" as const,
       quantity: 20,
       minimum: 5,
+      unitCost: 10.5,
       supplier: "",
       createdAt: now,
     };
     await repository.createInventoryItem(automotiveStock, undefined);
+    const financialEntryId = randomUUID();
+    await repository.createFinancialEntry(
+      {
+        id: financialEntryId,
+        companyId: companies[0]!.id,
+        customerId: firstCustomer.id,
+        counterparty: firstCustomer.name,
+        description: "Serviço automotivo",
+        kind: "income",
+        category: "service",
+        status: "pending",
+        amount: 400,
+        dueDate: now.slice(0, 10),
+        paymentMethod: null,
+        serviceOrder: automotiveOrder.number,
+        createdAt: now,
+      },
+      [
+        {
+          id: randomUUID(),
+          companyId: companies[0]!.id,
+          serviceOrderId: automotiveOrder.id,
+          financialEntryId,
+          itemId: automotiveStock.id,
+          quantity: 2,
+          date: now.slice(0, 10),
+          createdAt: now,
+        },
+      ],
+    );
     expect(await repository.listInventoryItems(companies[0]!.id)).toEqual([
-      automotiveStock,
+      { ...automotiveStock, quantity: 18 },
+    ]);
+    expect(await repository.listServiceOrderMaterials(companies[0]!.id)).toMatchObject([
+      { itemId: automotiveStock.id, quantity: 2, unitCost: 10.5 },
     ]);
 
     const databases = await controlPool.query<{ database_name: string }>(

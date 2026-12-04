@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useRef,
   useState,
   type FormEvent,
   type InputHTMLAttributes,
@@ -12,6 +13,8 @@ import {
   operationsApi,
   type Customer,
   type FinanceEntryInput,
+  type InventoryItem,
+  type ServiceOrder,
 } from "../../services/operationsApi";
 import {
   COMPANY_ROUTES,
@@ -42,6 +45,9 @@ type FormField = {
       kind: "customer-select";
     }
   | {
+      kind: "service-order-select";
+    }
+  | {
       kind: "textarea";
       placeholder?: string;
       rows?: number;
@@ -70,6 +76,11 @@ const automotiveServiceOptions = [
   { value: "power_window_installation", label: "Instalação de vidro elétrico" },
   { value: "other_automotive", label: "Outro serviço automotivo" },
 ] as const;
+
+const currency = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
 
 const formDefinitions: Record<RegistrationFormType, FormDefinition> = {
   customer: {
@@ -151,7 +162,12 @@ const formDefinitions: Record<RegistrationFormType, FormDefinition> = {
           { value: "boleto", label: "Boleto" },
         ],
       },
-      { name: "serviceOrder", label: "Ordem de serviço (opcional)", kind: "input", type: "text" },
+      {
+        name: "serviceOrderId",
+        label: "Ordem de serviço (opcional)",
+        kind: "service-order-select",
+        when: { field: "kind", value: "income" },
+      },
     ],
   },
   serviceOrder: {
@@ -233,7 +249,7 @@ const formDefinitions: Record<RegistrationFormType, FormDefinition> = {
   inventory: {
     eyebrow: "Controle de materiais",
     title: "Cadastrar item no estoque",
-    description: "Adicione um material e configure a quantidade mínima.",
+    description: "Adicione o custo unitário do item e configure a quantidade mínima.",
     fields: [
       { name: "name", label: "Nome do item", kind: "input", type: "text", required: true },
       {
@@ -262,6 +278,7 @@ const formDefinitions: Record<RegistrationFormType, FormDefinition> = {
         ],
       },
       { name: "quantity", label: "Quantidade inicial", kind: "input", type: "number", min: 0, step: "0.01", required: true },
+      { name: "unitCost", label: "Custo unitário (R$)", kind: "input", type: "number", min: 0, step: "0.01", required: true },
       { name: "minimum", label: "Estoque mínimo", kind: "input", type: "number", min: 0, step: "0.01", required: true },
       { name: "supplier", label: "Fornecedor (opcional)", kind: "input", type: "text" },
     ],
@@ -456,8 +473,16 @@ export function RegistrationFormPage({
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [customersLoading, setCustomersLoading] = useState(false);
   const [customersError, setCustomersError] = useState("");
+  const [serviceOrders, setServiceOrders] = useState<ServiceOrder[]>([]);
+  const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
+  const [financeOptionsLoading, setFinanceOptionsLoading] = useState(false);
+  const [financeOptionsError, setFinanceOptionsError] = useState("");
+  const [materialRows, setMaterialRows] = useState<number[]>([]);
+  const nextMaterialRowId = useRef(0);
   const [financeKind, setFinanceKind] = useState<"income" | "expense">("income");
   const definition = getFormDefinition(formType, isAutomotive);
+  const needsFinanceOptions =
+    formType === "finance" && financeKind === "income";
   const needsCustomers =
     (formType === "finance" && financeKind === "income") ||
     formType === "serviceOrder" ||
@@ -491,6 +516,43 @@ export function RegistrationFormPage({
     };
   }, [formType, needsCustomers]);
 
+  useEffect(() => {
+    if (!needsFinanceOptions) {
+      setServiceOrders([]);
+      setInventoryItems([]);
+      setFinanceOptionsError("");
+      setFinanceOptionsLoading(false);
+      setMaterialRows([]);
+      return;
+    }
+
+    let active = true;
+    setFinanceOptionsLoading(true);
+    setFinanceOptionsError("");
+    Promise.all([
+      operationsApi.getServiceOrders(),
+      operationsApi.getInventoryItems(),
+    ])
+      .then(([orders, items]) => {
+        if (active) {
+          setServiceOrders(orders);
+          setInventoryItems(items);
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (active) {
+          setFinanceOptionsError(getErrorMessage(requestError));
+        }
+      })
+      .finally(() => {
+        if (active) setFinanceOptionsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [needsFinanceOptions]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -500,9 +562,10 @@ export function RegistrationFormPage({
     setError("");
 
     try {
-      await submitRegistration(formType, values, isAutomotive);
+      await submitRegistration(formType, values, isAutomotive, materialRows);
       form.reset();
       setFinanceKind("income");
+      setMaterialRows([]);
       setSubmitted(true);
     } catch (requestError) {
       setError(getErrorMessage(requestError));
@@ -596,6 +659,24 @@ export function RegistrationFormPage({
                       </option>
                     ))}
                   </select>
+                ) : field.kind === "service-order-select" ? (
+                  <select
+                    defaultValue=""
+                    disabled={financeOptionsLoading}
+                    id={fieldId}
+                    name={field.name}
+                  >
+                    <option value="">
+                      {financeOptionsLoading
+                        ? "Carregando ordens..."
+                        : "Sem vínculo com uma OS"}
+                    </option>
+                    {serviceOrders.map((order) => (
+                      <option key={order.id} value={order.id}>
+                        {order.number} · {order.customerName} · {order.equipment}
+                      </option>
+                    ))}
+                  </select>
                 ) : field.kind === "textarea" ? (
                   <textarea
                     id={fieldId}
@@ -619,6 +700,78 @@ export function RegistrationFormPage({
               </label>
             );
           })}
+
+          {formType === "finance" && financeKind === "income" ? (
+            <fieldset className="registration-materials">
+              <legend>Materiais usados nesta ordem (opcional)</legend>
+              <p>
+                O custo é calculado pelo valor unitário cadastrado e a quantidade
+                utilizada será descontada do estoque.
+              </p>
+              {financeOptionsError ? (
+                <p className="registration-form__error" role="alert">
+                  {financeOptionsError}
+                </p>
+              ) : null}
+              {materialRows.map((rowId) => (
+                <div className="registration-material-row" key={rowId}>
+                  <label htmlFor={`material-item-${rowId}`}>
+                    <span>Material</span>
+                    <select
+                      defaultValue=""
+                      disabled={financeOptionsLoading || inventoryItems.length === 0}
+                      id={`material-item-${rowId}`}
+                      name={`materialItem-${rowId}`}
+                    >
+                      <option value="">
+                        {inventoryItems.length
+                          ? "Selecione um item"
+                          : "Nenhum item cadastrado"}
+                      </option>
+                      {inventoryItems.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name} · {currency.format(item.unitCost)} / {inventoryUnitLabel(item.unit)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label htmlFor={`material-quantity-${rowId}`}>
+                    <span>Quantidade usada</span>
+                    <input
+                      id={`material-quantity-${rowId}`}
+                      min="0.001"
+                      name={`materialQuantity-${rowId}`}
+                      step="0.001"
+                      type="number"
+                    />
+                  </label>
+                  <button
+                    className="registration-material-row__remove"
+                    onClick={() =>
+                      setMaterialRows((current) =>
+                        current.filter((id) => id !== rowId),
+                      )
+                    }
+                    type="button"
+                  >
+                    Remover
+                  </button>
+                </div>
+              ))}
+              <button
+                className="registration-materials__add"
+                disabled={financeOptionsLoading || inventoryItems.length === 0}
+                onClick={() => {
+                  const id = nextMaterialRowId.current;
+                  nextMaterialRowId.current += 1;
+                  setMaterialRows((current) => [...current, id]);
+                }}
+                type="button"
+              >
+                Adicionar material usado
+              </button>
+            </fieldset>
+          ) : null}
 
           {customersError ? (
             <p className="registration-form__error" role="alert">
@@ -682,6 +835,7 @@ async function submitRegistration(
   formType: RegistrationFormType,
   values: FormData,
   isAutomotive: boolean,
+  materialRows: number[],
 ) {
   if (formType === "customer") {
     await operationsApi.createCustomer({
@@ -704,6 +858,21 @@ async function submitRegistration(
   }
 
   if (formType === "finance") {
+    const materials = materialRows.flatMap((rowId) => {
+      const itemId = formValue(values, `materialItem-${rowId}`);
+      const rawQuantity = formValue(values, `materialQuantity-${rowId}`);
+      if (!itemId && !rawQuantity) return [];
+      const quantity = Number(rawQuantity);
+      if (!itemId || !Number.isFinite(quantity) || quantity <= 0) {
+        throw new Error("Complete o material e a quantidade utilizada.");
+      }
+      return [{ itemId, quantity }];
+    });
+    const serviceOrderId = formValue(values, "serviceOrderId") || null;
+    if (materials.length > 0 && !serviceOrderId) {
+      throw new Error("Selecione a ordem de serviço dos materiais utilizados.");
+    }
+
     const input: FinanceEntryInput = {
       kind: choice(values, "kind", ["income", "expense"], "tipo"),
       customerId: formValue(values, "customerId") || null,
@@ -723,7 +892,8 @@ async function submitRegistration(
         ["pix", "cash", "card", "transfer", "boleto"],
         "forma de pagamento",
       ),
-      serviceOrder: formValue(values, "serviceOrder") || null,
+      serviceOrderId,
+      materials,
     };
     await operationsApi.createFinancialEntry(input);
     return;
@@ -806,6 +976,7 @@ async function submitRegistration(
     ),
     quantity: Number(formValue(values, "quantity")),
     minimum: Number(formValue(values, "minimum")),
+    unitCost: Number(formValue(values, "unitCost")),
     supplier: formValue(values, "supplier"),
   });
 }
@@ -827,6 +998,16 @@ function customerOptionLabel(customer: Customer, isAutomotive: boolean) {
 function formValue(values: FormData, name: string) {
   const value = values.get(name);
   return typeof value === "string" ? value : "";
+}
+
+function inventoryUnitLabel(unit: InventoryItem["unit"]) {
+  const labels: Record<InventoryItem["unit"], string> = {
+    unit: "un.",
+    meter: "m",
+    kilogram: "kg",
+    liter: "L",
+  };
+  return labels[unit];
 }
 
 function choice<T extends string>(

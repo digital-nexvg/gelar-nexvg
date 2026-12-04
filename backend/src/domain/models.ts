@@ -6,6 +6,7 @@ import {
   inventoryItemSchema,
   inventoryMovementSchema,
   serviceOrderSchema,
+  serviceOrderMaterialSchema,
 } from "./operations.js";
 
 export const accountStatusSchema = z.enum(["active", "blocked"]);
@@ -64,6 +65,7 @@ export const dataStoreSchema = z
     appointments: z.array(appointmentSchema).default([]),
     inventoryItems: z.array(inventoryItemSchema).default([]),
     inventoryMovements: z.array(inventoryMovementSchema).default([]),
+    serviceOrderMaterials: z.array(serviceOrderMaterialSchema).default([]),
   })
   .strict();
 
@@ -96,5 +98,6 @@ export function newDataStore(): DataStore {
     appointments: [],
     inventoryItems: [],
     inventoryMovements: [],
+    serviceOrderMaterials: [],
   };
 }

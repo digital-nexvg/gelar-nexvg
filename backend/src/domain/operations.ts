@@ -81,6 +81,11 @@ export const createFinancialEntrySchema = z.object({
   dueDate: dateSchema,
   paymentMethod: z.enum(["pix", "cash", "card", "transfer", "boleto"]).nullable().optional(),
   serviceOrder: z.string().trim().max(40).optional().default(""),
+  serviceOrderId: uuidSchema.nullable().optional().default(null),
+  materials: z.array(z.object({
+    itemId: uuidSchema,
+    quantity: z.number().positive().max(1_000_000_000).multipleOf(0.001),
+  }).strict()).max(50).optional().default([]),
 }).strict().refine(
   (value) => value.kind === "income"
     ? typeof value.customerId === "string"
@@ -88,6 +93,13 @@ export const createFinancialEntrySchema = z.object({
   {
     path: ["customerId"],
     message: "Selecione um cliente para uma receita ou informe o fornecedor para uma despesa.",
+  },
+).refine(
+  (value) => value.materials.length === 0 ||
+    (value.kind === "income" && typeof value.serviceOrderId === "string"),
+  {
+    path: ["materials"],
+    message: "Vincule uma ordem de serviço para registrar materiais utilizados.",
   },
 );
 
@@ -212,6 +224,7 @@ export const inventoryItemSchema = z.object({
   unit: z.enum(["unit", "meter", "kilogram", "liter"]),
   quantity: z.number().min(0).max(1_000_000_000),
   minimum: z.number().min(0).max(1_000_000_000),
+  unitCost: z.number().min(0).max(1_000_000_000).multipleOf(0.01).default(0),
   supplier: z.string().max(120),
   createdAt: z.string().datetime(),
 }).strict();
@@ -229,6 +242,7 @@ export const createInventoryItemSchema = z.object({
   unit: z.enum(["unit", "meter", "kilogram", "liter"]),
   quantity: z.number().min(0).max(1_000_000_000),
   minimum: z.number().min(0).max(1_000_000_000),
+  unitCost: z.number().min(0).max(1_000_000_000).multipleOf(0.01).optional().default(0),
   supplier: z.string().trim().max(120).optional().default(""),
 }).strict();
 
@@ -239,6 +253,18 @@ export const inventoryMovementSchema = z.object({
   kind: z.enum(["in", "out"]),
   quantity: z.number().positive().max(1_000_000_000),
   reference: z.string().min(1).max(160),
+  createdAt: z.string().datetime(),
+}).strict();
+
+export const serviceOrderMaterialSchema = z.object({
+  id: uuidSchema,
+  companyId: uuidSchema,
+  serviceOrderId: uuidSchema,
+  financialEntryId: uuidSchema,
+  itemId: uuidSchema,
+  quantity: z.number().positive().max(1_000_000_000).multipleOf(0.001),
+  unitCost: z.number().min(0).max(1_000_000_000).multipleOf(0.01),
+  date: dateSchema,
   createdAt: z.string().datetime(),
 }).strict();
 
@@ -260,3 +286,5 @@ export type InventoryItem = z.infer<typeof inventoryItemSchema>;
 export type CreateInventoryItem = z.infer<typeof createInventoryItemSchema>;
 export type InventoryMovement = z.infer<typeof inventoryMovementSchema>;
 export type CreateInventoryMovement = z.infer<typeof createInventoryMovementSchema>;
+export type ServiceOrderMaterial = z.infer<typeof serviceOrderMaterialSchema>;
+export type CreateServiceOrderMaterial = Omit<ServiceOrderMaterial, "unitCost">;

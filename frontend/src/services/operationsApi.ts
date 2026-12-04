@@ -38,8 +38,13 @@ export type FinanceEntry = {
 
 export type FinanceEntryInput = Omit<
   FinanceEntry,
-  "id" | "status" | "createdAt" | "counterparty"
-> & { counterparty?: string };
+  "id" | "status" | "createdAt" | "counterparty" | "serviceOrder"
+> & {
+  counterparty?: string;
+  serviceOrder?: string | null;
+  serviceOrderId?: string | null;
+  materials?: Array<{ itemId: string; quantity: number }>;
+};
 
 export type ServiceOrder = {
   id: string;
@@ -118,6 +123,7 @@ export type InventoryItem = {
   unit: "unit" | "meter" | "kilogram" | "liter";
   quantity: number;
   minimum: number;
+  unitCost: number;
   supplier: string;
   createdAt: string;
 };
@@ -143,6 +149,8 @@ export type DashboardSummary = {
   customerCount: number;
   monthlyIncome: number;
   monthlyExpenses: number;
+  monthlyMaterialCosts: number;
+  netProfit: number;
   projectedBalance: number;
   pendingReceivables: number;
   openServiceOrders: number;
