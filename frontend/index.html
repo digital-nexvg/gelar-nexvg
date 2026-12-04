@@ -12,13 +12,16 @@
     />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Gelar NexVG" />
+    <meta
+      name="apple-mobile-web-app-title"
+      content="NEXVG HUB | Plataforma de Gestão Empresarial"
+    />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta
       name="description"
-      content="Acesse a área do cliente Gelar NexVG, plataforma de gestão para empresas de climatização e refrigeração."
+      content="NEXVG HUB | Plataforma de Gestão Empresarial para climatização, refrigeração, lojas automotivas e outros segmentos."
     />
-    <title>Gelar NexVG</title>
+    <title>NEXVG HUB | Plataforma de Gestão Empresarial</title>
     <script>
       const isAdminPath =
         window.location.pathname === "/admin" ||
@@ -31,12 +34,12 @@
       document.head.append(manifestLink);
 
       if (isAdminPath) {
-        document.title = "Gelar NexVG Admin";
+        document.title = "NEXVG HUB | Plataforma de Gestão Empresarial";
         const appTitle = document.querySelector(
           'meta[name="apple-mobile-web-app-title"]',
         );
         if (appTitle) {
-          appTitle.content = "Gelar NexVG Admin";
+          appTitle.content = "NEXVG HUB | Plataforma de Gestão Empresarial";
         }
       }
     </script>

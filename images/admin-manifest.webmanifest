@@ -1,8 +1,8 @@
 {
   "id": "/admin/login",
-  "name": "Gelar NexVG Admin",
-  "short_name": "NexVG Admin",
-  "description": "Acesso administrativo do portal Gelar NexVG.",
+  "name": "NEXVG HUB | Plataforma de Gestão Empresarial",
+  "short_name": "NEXVG HUB",
+  "description": "Acesso administrativo ao NEXVG HUB, Plataforma de Gestão Empresarial.",
   "start_url": "/admin/login",
   "scope": "/",
   "display": "standalone",

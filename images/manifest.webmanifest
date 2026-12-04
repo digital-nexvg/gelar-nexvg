@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Gelar NexVG",
-  "short_name": "NexVG",
-  "description": "Gestão para empresas de climatização e refrigeração.",
+  "name": "NEXVG HUB | Plataforma de Gestão Empresarial",
+  "short_name": "NEXVG HUB",
+  "description": "Plataforma de Gestão Empresarial para climatização, refrigeração, lojas automotivas e outros segmentos.",
   "start_url": "/login",
   "scope": "/",
   "display": "standalone",

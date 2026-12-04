@@ -48,7 +48,7 @@ export function LoginPage() {
         <section className="login-page__intro" aria-labelledby="welcome-title">
           <Brand subtitle="Área do cliente" />
           <div className="login-page__message">
-            <span className="login-page__eyebrow">Gestão empresarial NEXVG</span>
+            <span className="login-page__eyebrow">NEXVG HUB</span>
             <h1 id="welcome-title">
               Sua operação
               <br />
@@ -146,8 +146,8 @@ export function LoginPage() {
         </section>
       </div>
       <footer className="login-footer">
-        <span>© Gelar NexVG</span>
-        <span>Uma solução NEXVG Digital Solutions</span>
+        <span>© NEXVG HUB</span>
+        <span>Plataforma de Gestão Empresarial</span>
       </footer>
     </main>
   );

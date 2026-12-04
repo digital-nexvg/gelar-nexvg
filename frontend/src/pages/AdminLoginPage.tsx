@@ -47,7 +47,7 @@ export function AdminLoginPage() {
               da plataforma.
             </h1>
             <p>
-              Entre para acessar o ambiente de administração do Gelar NexVG.
+              Entre para acessar o ambiente administrativo do NEXVG HUB.
             </p>
           </div>
           <div className="login-page__note">
@@ -120,7 +120,7 @@ export function AdminLoginPage() {
         </section>
       </div>
       <footer className="login-footer">
-        <span>© Gelar NexVG</span>
+        <span>© NEXVG HUB</span>
         <span>Área administrativa</span>
       </footer>
     </main>

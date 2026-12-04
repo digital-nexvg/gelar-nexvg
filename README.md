@@ -1,10 +1,10 @@
-# Gelar NexVG
+# NEXVG HUB | Plataforma de Gestão Empresarial
 
 Plataforma SaaS de gestão financeira e operacional desenvolvida pela **NEXVG Digital Solutions**, com interfaces por segmento para empresas de climatização e refrigeração e lojas automotivas.
 
 ## Sobre o projeto
 
-O Gelar NexVG tem como objetivo centralizar e organizar processos financeiros e operacionais de empresas de climatização e refrigeração e de lojas automotivas. A plataforma segue o modelo SaaS multiempresa (multi-tenant), com separação entre os dados, usuários e informações de cada empresa. O segmento escolhido no cadastro administrativo personaliza a interface sem duplicar o backend.
+O NEXVG HUB tem como objetivo centralizar e organizar processos financeiros e operacionais de empresas de climatização e refrigeração e de lojas automotivas. A plataforma segue o modelo SaaS multiempresa (multi-tenant), com separação entre os dados, usuários e informações de cada empresa. O segmento escolhido no cadastro administrativo personaliza a interface sem duplicar o backend.
 
 A NEXVG contará com um ambiente administrativo central para gerenciar empresas, acessos e configurações da plataforma, separado da área utilizada pelas empresas clientes.
 
@@ -184,5 +184,5 @@ O serviço PostgreSQL e as credenciais de conexão precisam ser configurados no 
 
 ---
 
-**Gelar NexVG | NEXVG Digital Solutions**  
+**NEXVG HUB | Plataforma de Gestão Empresarial**
 Estrutura digital para empresas.

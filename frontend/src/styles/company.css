@@ -1241,7 +1241,7 @@
 
   .company-header .brand__logo {
     width: 6.5rem;
-    height: 2.6rem;
+    height: auto;
   }
 
   .company-shell {
