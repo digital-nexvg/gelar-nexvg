@@ -1,3 +1,5 @@
+import type { CompanySegment } from "./companySegment";
+
 export type AdminClientStatus = "active" | "inactive";
 
 export type AdminClientUser = {
@@ -13,6 +15,7 @@ export type AdminClient = {
   id: string;
   companyName: string;
   email: string;
+  segment: CompanySegment;
   status: AdminClientStatus;
   passwordSetupComplete: boolean;
   createdAt: string;

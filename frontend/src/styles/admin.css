@@ -199,6 +199,7 @@
 }
 
 .admin-client-form input,
+.admin-client-form select,
 .admin-search input,
 .admin-filter select {
   width: 100%;
@@ -214,6 +215,7 @@
 }
 
 .admin-client-form input:focus,
+.admin-client-form select:focus,
 .admin-search input:focus,
 .admin-filter select:focus {
   border-color: var(--color-brand);

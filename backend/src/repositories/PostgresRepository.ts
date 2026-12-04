@@ -36,6 +36,7 @@ type CompanyRow = QueryResultRow & {
   id: string;
   name: string;
   email: string;
+  segment: Company["segment"];
   status: string;
   database_name: string;
   created_at: Date | string;
@@ -205,12 +206,14 @@ export class PostgresRepository implements ApplicationRepository {
     try {
       await withTransaction(this.controlPool, async (client) => {
         await client.query(
-          `INSERT INTO companies (id, name, email, status, database_name, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
+          `INSERT INTO companies (
+            id, name, email, segment, status, database_name, created_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
           [
             company.id,
             company.name,
             company.email,
+            company.segment,
             company.status,
             databaseName,
             company.createdAt,
@@ -243,7 +246,7 @@ export class PostgresRepository implements ApplicationRepository {
     await this.initialize();
     const [companyResult, userResult] = await Promise.all([
       this.controlPool.query<CompanyRow>(
-        `SELECT id, name, email, status, database_name, created_at
+        `SELECT id, name, email, segment, status, database_name, created_at
          FROM companies ORDER BY created_at DESC`,
       ),
       this.controlPool.query<ClientUserRow>(
@@ -268,7 +271,7 @@ export class PostgresRepository implements ApplicationRepository {
   async findCompanyById(id: string) {
     await this.initialize();
     const result = await this.controlPool.query<CompanyRow>(
-      `SELECT id, name, email, status, database_name, created_at
+      `SELECT id, name, email, segment, status, database_name, created_at
        FROM companies WHERE id = $1`,
       [id],
     );
@@ -470,8 +473,9 @@ export class PostgresRepository implements ApplicationRepository {
       await pool.query(
         `INSERT INTO customers (
           id, name, email, phone, document, address, number, neighborhood,
-          city, notes, created_at
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+          city, vehicle_plate, vehicle_make, vehicle_model, vehicle_year,
+          vehicle_color, notes, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
         [
           customer.id,
           customer.name,
@@ -482,6 +486,11 @@ export class PostgresRepository implements ApplicationRepository {
           customer.number,
           customer.neighborhood,
           customer.city,
+          customer.vehiclePlate,
+          customer.vehicleMake,
+          customer.vehicleModel,
+          customer.vehicleYear,
+          customer.vehicleColor,
           customer.notes,
           customer.createdAt,
         ],
@@ -700,16 +709,19 @@ export class PostgresRepository implements ApplicationRepository {
       }
       for (const company of store.companies) {
         const result = await client.query(
-          `INSERT INTO companies (id, name, email, status, database_name, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6)
+          `INSERT INTO companies (
+            id, name, email, segment, status, database_name, created_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7)
            ON CONFLICT (id) DO UPDATE
-           SET database_name = EXCLUDED.database_name
+           SET database_name = EXCLUDED.database_name,
+               segment = EXCLUDED.segment
            WHERE companies.database_name = EXCLUDED.database_name
            RETURNING id`,
           [
             company.id,
             company.name,
             company.email,
+            company.segment,
             company.status,
             tenantDatabaseName(company.id),
             company.createdAt,
@@ -923,6 +935,11 @@ type CustomerRow = TenantRow & {
   number: string;
   neighborhood: string;
   city: string;
+  vehicle_plate: string;
+  vehicle_make: string;
+  vehicle_model: string;
+  vehicle_year: string;
+  vehicle_color: string;
   notes: string;
 };
 
@@ -996,6 +1013,7 @@ function mapCompany(row: CompanyRow): Company {
     id: row.id,
     name: row.name,
     email: row.email,
+    segment: row.segment,
     status: row.status as AccountStatus,
     createdAt: toTimestamp(row.created_at),
   };
@@ -1040,6 +1058,11 @@ function mapCustomer(row: CustomerRow, companyId: string): Customer {
     number: row.number,
     neighborhood: row.neighborhood,
     city: row.city,
+    vehiclePlate: row.vehicle_plate,
+    vehicleMake: row.vehicle_make,
+    vehicleModel: row.vehicle_model,
+    vehicleYear: row.vehicle_year,
+    vehicleColor: row.vehicle_color,
     notes: row.notes,
     createdAt: toTimestamp(row.created_at),
   };
@@ -1180,8 +1203,9 @@ async function insertCustomer(
   await executor.query(
     `INSERT INTO customers (
       id, name, email, phone, document, address, number, neighborhood,
-      city, notes, created_at
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      city, vehicle_plate, vehicle_make, vehicle_model, vehicle_year,
+      vehicle_color, notes, created_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
     ${ignoreConflict ? "ON CONFLICT (id) DO NOTHING" : ""}`,
     [
       customer.id,
@@ -1193,6 +1217,11 @@ async function insertCustomer(
       customer.number,
       customer.neighborhood,
       customer.city,
+      customer.vehiclePlate,
+      customer.vehicleMake,
+      customer.vehicleModel,
+      customer.vehicleYear,
+      customer.vehicleColor,
       customer.notes,
       customer.createdAt,
     ],

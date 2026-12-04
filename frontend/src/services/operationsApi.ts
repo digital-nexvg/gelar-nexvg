@@ -10,6 +10,11 @@ export type Customer = {
   number: string;
   neighborhood: string;
   city: string;
+  vehiclePlate: string;
+  vehicleMake: string;
+  vehicleModel: string;
+  vehicleYear: string;
+  vehicleColor: string;
   notes: string;
   createdAt: string;
 };
@@ -42,7 +47,19 @@ export type ServiceOrder = {
   customerId: string;
   customerName: string;
   phone: string;
-  serviceType: "installation" | "preventive" | "corrective" | "cleaning" | "repair";
+  serviceType:
+    | "installation"
+    | "preventive"
+    | "corrective"
+    | "cleaning"
+    | "repair"
+    | "window_film"
+    | "windshield_replacement"
+    | "multimedia_installation"
+    | "alarm_lock_installation"
+    | "hitch_cover_installation"
+    | "power_window_installation"
+    | "other_automotive";
   equipment: string;
   address: string;
   date: string;
@@ -91,7 +108,13 @@ export type AppointmentInput = Omit<
 export type InventoryItem = {
   id: string;
   name: string;
-  category: "refrigerant" | "electrical" | "piping" | "insulation" | "other";
+  category:
+    | "refrigerant"
+    | "electrical"
+    | "piping"
+    | "insulation"
+    | "automotive"
+    | "other";
   unit: "unit" | "meter" | "kilogram" | "liter";
   quantity: number;
   minimum: number;

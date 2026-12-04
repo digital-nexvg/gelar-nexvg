@@ -69,6 +69,14 @@ const controlPlaneMigrations: Migration[] = [
       "ALTER TABLE client_users ADD COLUMN last_seen_at timestamptz",
     ],
   },
+  {
+    version: "003_company_segment",
+    statements: [
+      `ALTER TABLE companies
+       ADD COLUMN segment text NOT NULL DEFAULT 'climatization'
+       CHECK (segment IN ('climatization', 'automotive'))`,
+    ],
+  },
 ];
 
 const tenantMigrations: Migration[] = [
@@ -161,6 +169,42 @@ const tenantMigrations: Migration[] = [
       )`,
       `CREATE INDEX inventory_movements_created_at_index
         ON inventory_movements (created_at DESC)`,
+    ],
+  },
+  {
+    version: "002_automotive_customer_details",
+    statements: [
+      `ALTER TABLE customers
+       ADD COLUMN vehicle_plate text NOT NULL DEFAULT '',
+       ADD COLUMN vehicle_make text NOT NULL DEFAULT '',
+       ADD COLUMN vehicle_model text NOT NULL DEFAULT '',
+       ADD COLUMN vehicle_year text NOT NULL DEFAULT '',
+       ADD COLUMN vehicle_color text NOT NULL DEFAULT ''`,
+    ],
+  },
+  {
+    version: "003_automotive_operation_categories",
+    statements: [
+      `ALTER TABLE service_orders
+       DROP CONSTRAINT service_orders_service_type_check`,
+      `ALTER TABLE service_orders
+       ADD CONSTRAINT service_orders_service_type_check CHECK (
+         service_type IN (
+           'installation', 'preventive', 'corrective', 'cleaning', 'repair',
+           'window_film', 'windshield_replacement', 'multimedia_installation',
+           'alarm_lock_installation', 'hitch_cover_installation',
+           'power_window_installation', 'other_automotive'
+         )
+       )`,
+      `ALTER TABLE inventory_items
+       DROP CONSTRAINT inventory_items_category_check`,
+      `ALTER TABLE inventory_items
+       ADD CONSTRAINT inventory_items_category_check CHECK (
+         category IN (
+           'refrigerant', 'electrical', 'piping', 'insulation',
+           'automotive', 'other'
+         )
+       )`,
     ],
   },
 ];

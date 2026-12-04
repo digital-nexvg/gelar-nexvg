@@ -122,6 +122,7 @@ function publicPrincipal(principal: SessionPrincipal) {
       id: principal.company.id,
       name: principal.company.name,
       email: principal.company.email,
+      segment: principal.company.segment,
       status: principal.company.status,
     },
   };

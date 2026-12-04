@@ -66,6 +66,7 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       id,
       name: `Tenant ${index} ${suffix}`,
       email: `tenant-${index}-${suffix}@example.test`,
+      segment: index === 0 ? "automotive" as const : "climatization" as const,
       status: "active" as const,
       createdAt: now,
     }));
@@ -95,6 +96,11 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       number: "",
       neighborhood: "",
       city: "",
+      vehiclePlate: "",
+      vehicleMake: "",
+      vehicleModel: "",
+      vehicleYear: "",
+      vehicleColor: "",
       notes: "",
       createdAt: now,
     };
@@ -104,6 +110,38 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       firstCustomer,
     ]);
     expect(await repository.listCustomers(companies[1]!.id)).toEqual([]);
+
+    const automotiveOrder = await repository.createServiceOrder({
+      id: randomUUID(),
+      companyId: companies[0]!.id,
+      customerId: firstCustomer.id,
+      phone: "11999990000",
+      serviceType: "window_film",
+      equipment: "Veículo de teste",
+      address: "Rua Central, 100",
+      date: now.slice(0, 10),
+      priority: "normal",
+      problem: "Aplicação de película.",
+      status: "open",
+      createdAt: now,
+    });
+    expect(automotiveOrder.serviceType).toBe("window_film");
+
+    const automotiveStock = {
+      id: randomUUID(),
+      companyId: companies[0]!.id,
+      name: "Película automotiva",
+      category: "automotive" as const,
+      unit: "meter" as const,
+      quantity: 20,
+      minimum: 5,
+      supplier: "",
+      createdAt: now,
+    };
+    await repository.createInventoryItem(automotiveStock, undefined);
+    expect(await repository.listInventoryItems(companies[0]!.id)).toEqual([
+      automotiveStock,
+    ]);
 
     const databases = await controlPool.query<{ database_name: string }>(
       `SELECT database_name FROM companies
@@ -123,6 +161,7 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       id: companyId,
       name: `Tenant para exclusão ${suffix}`,
       email: `tenant-delete-${suffix}@example.test`,
+      segment: "climatization" as const,
       status: "active" as const,
       createdAt: now,
     };

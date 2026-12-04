@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { useOutletContext } from "react-router-dom";
 import { MetricCard } from "../../components/MetricCard";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusBadge, type StatusValue } from "../../components/StatusBadge";
-import { ApiError } from "../../services/api";
+import { ApiError, type CompanySessionUser } from "../../services/api";
 import {
   operationsApi,
   type ServiceOrder,
@@ -23,6 +24,25 @@ const serviceLabels: Record<ServiceOrder["serviceType"], string> = {
   corrective: "Manutenção corretiva",
   cleaning: "Higienização",
   repair: "Reparo",
+  window_film: "Aplicação de insulfilm",
+  windshield_replacement: "Troca de para-brisa ou vidro",
+  multimedia_installation: "Instalação de multimídia",
+  alarm_lock_installation: "Instalação de alarme ou trava elétrica",
+  hitch_cover_installation: "Instalação de engate ou capota",
+  power_window_installation: "Instalação de vidro elétrico",
+  other_automotive: "Outro serviço automotivo",
+};
+
+const automotiveServiceLabels: Partial<
+  Record<ServiceOrder["serviceType"], string>
+> = {
+  window_film: "Insulfilm",
+  windshield_replacement: "Para-brisa / vidros",
+  multimedia_installation: "Multimídia",
+  alarm_lock_installation: "Alarmes / travas",
+  hitch_cover_installation: "Engates / capotas",
+  power_window_installation: "Vidro elétrico",
+  other_automotive: "Outro serviço",
 };
 
 const statusOptions: Array<{ value: ServiceOrder["status"]; label: string }> = [
@@ -44,6 +64,8 @@ function formatDate(value: string) {
 }
 
 export function ServiceOrdersPage() {
+  const sessionUser = useOutletContext<CompanySessionUser>();
+  const isAutomotive = sessionUser.company.segment === "automotive";
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -120,7 +142,11 @@ export function ServiceOrdersPage() {
       <PageHeader
         eyebrow="Operação de campo"
         title="Ordens de serviço"
-        description="Acompanhe atendimentos, equipamentos e registros técnicos."
+        description={
+          isAutomotive
+            ? "Acompanhe insulfilm, vidros, multimídia e acessórios automotivos."
+            : "Acompanhe atendimentos, equipamentos e registros técnicos."
+        }
       />
 
       <section className="metrics-grid metrics-grid--four" aria-label="Resumo das ordens">
@@ -170,8 +196,10 @@ export function ServiceOrdersPage() {
             <thead>
               <tr>
                 <th scope="col">Número</th>
-                <th scope="col">Cliente / equipamento</th>
-                <th scope="col">Atendimento</th>
+                <th scope="col">
+                  {isAutomotive ? "Cliente / veículo" : "Cliente / equipamento"}
+                </th>
+                <th scope="col">{isAutomotive ? "Serviço" : "Atendimento"}</th>
                 <th scope="col">Data</th>
                 <th scope="col">Status</th>
               </tr>
@@ -214,7 +242,7 @@ export function ServiceOrdersPage() {
                     <span className="table-primary">{order.customerName}</span>
                     <span className="table-secondary">{order.equipment}</span>
                   </td>
-                  <td>{serviceLabels[order.serviceType]}</td>
+                  <td>{getServiceLabel(order.serviceType, isAutomotive)}</td>
                   <td className="table-date">{formatDate(order.date)}</td>
                   <td><StatusBadge status={statusLabels[order.status]} /></td>
                 </tr>
@@ -260,8 +288,14 @@ export function ServiceOrdersPage() {
             <div><span>Cliente</span><strong>{selectedOrder.customerName}</strong></div>
             <div><span>Telefone</span><strong>{selectedOrder.phone}</strong></div>
             <div><span>Endereço</span><strong>{selectedOrder.address}</strong></div>
-            <div><span>Equipamento</span><strong>{selectedOrder.equipment}</strong></div>
-            <div><span>Tipo de atendimento</span><strong>{serviceLabels[selectedOrder.serviceType]}</strong></div>
+            <div>
+              <span>{isAutomotive ? "Veículo / serviço" : "Equipamento"}</span>
+              <strong>{selectedOrder.equipment}</strong>
+            </div>
+            <div>
+              <span>{isAutomotive ? "Serviço" : "Tipo de atendimento"}</span>
+              <strong>{getServiceLabel(selectedOrder.serviceType, isAutomotive)}</strong>
+            </div>
             <div><span>Data prevista</span><strong>{formatDate(selectedOrder.date)}</strong></div>
             <div><span>Prioridade</span><strong>{priorityLabel(selectedOrder.priority)}</strong></div>
           </div>
@@ -292,6 +326,16 @@ export function ServiceOrdersPage() {
         </section>
       ) : null}
     </div>
+  );
+}
+
+function getServiceLabel(
+  serviceType: ServiceOrder["serviceType"],
+  isAutomotive: boolean,
+) {
+  return (
+    (isAutomotive ? automotiveServiceLabels[serviceType] : undefined) ??
+    serviceLabels[serviceType]
   );
 }
 

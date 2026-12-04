@@ -3,7 +3,10 @@ import { NavLink, Outlet, useLocation, useNavigate, useOutletContext } from "rea
 import { Brand } from "../components/Brand";
 import { Button } from "../components/Button";
 import { ModuleIcon, type ModuleIconName } from "../components/ModuleIcon";
-import { COMPANY_ROUTES, REGISTRATION_OPTIONS } from "../types/navigation";
+import {
+  COMPANY_ROUTES,
+  getRegistrationOptions,
+} from "../types/navigation";
 import { apiRequest, type CompanySessionUser } from "../services/api";
 import "../styles/company.css";
 import "../styles/registrations.css";
@@ -26,6 +29,10 @@ export function CompanyLayout() {
   const sessionUser = useOutletContext<CompanySessionUser>();
   const registrationsOpen = location.pathname.startsWith(
     COMPANY_ROUTES.registrations,
+  );
+  const isAutomotive = sessionUser.company.segment === "automotive";
+  const registrationOptions = getRegistrationOptions(
+    sessionUser.company.segment,
   );
   const [logoutError, setLogoutError] = useState("");
 
@@ -50,7 +57,13 @@ export function CompanyLayout() {
     <div className="workspace-layout workspace-layout--company company-layout">
       <header className="workspace-header company-header">
         <div className="page-container company-header__inner">
-          <Brand subtitle="Gestão para climatização e refrigeração" />
+          <Brand
+            subtitle={
+              isAutomotive
+                ? "Gestão para lojas automotivas"
+                : "Gestão para climatização e refrigeração"
+            }
+          />
           <div className="company-header__identity">
             <div className="company-header__company">
               <span className="company-header__caption">Unidade ativa</span>
@@ -92,7 +105,7 @@ export function CompanyLayout() {
               </div>
               {registrationsOpen ? (
                 <div className="company-nav__submenu">
-                  {REGISTRATION_OPTIONS.map((option) => (
+                  {registrationOptions.map((option) => (
                     <NavLink
                       className={({ isActive }) =>
                         `company-nav__sublink${isActive ? " is-active" : ""}`
@@ -116,7 +129,13 @@ export function CompanyLayout() {
                 }
               >
                 <ModuleIcon name={item.icon} />
-                <span>{item.label}</span>
+                <span>
+                  {isAutomotive && item.to === COMPANY_ROUTES.schedule
+                    ? "Agenda"
+                    : isAutomotive && item.to === COMPANY_ROUTES.inventory
+                      ? "Peças e estoque"
+                      : item.label}
+                </span>
               </NavLink>
             ))}
           </nav>

@@ -1,10 +1,10 @@
 # Gelar NexVG
 
-Plataforma SaaS de gestão financeira e operacional desenvolvida pela **NEXVG Digital Solutions**, especializada em empresas de climatização e refrigeração.
+Plataforma SaaS de gestão financeira e operacional desenvolvida pela **NEXVG Digital Solutions**, com interfaces por segmento para empresas de climatização e refrigeração e lojas automotivas.
 
 ## Sobre o projeto
 
-O Gelar NexVG tem como objetivo centralizar e organizar processos financeiros e operacionais de empresas de climatização e refrigeração. A plataforma seguirá o modelo SaaS multiempresa (multi-tenant), com separação entre os dados, usuários e informações de cada empresa.
+O Gelar NexVG tem como objetivo centralizar e organizar processos financeiros e operacionais de empresas de climatização e refrigeração e de lojas automotivas. A plataforma segue o modelo SaaS multiempresa (multi-tenant), com separação entre os dados, usuários e informações de cada empresa. O segmento escolhido no cadastro administrativo personaliza a interface sem duplicar o backend.
 
 A NEXVG contará com um ambiente administrativo central para gerenciar empresas, acessos e configurações da plataforma, separado da área utilizada pelas empresas clientes.
 
@@ -68,7 +68,7 @@ O roteamento dos dados operacionais usa o `companyId` da sessão validada no bac
 - **Administrador:** login, renovação e encerramento de sessão; consulta da sessão; listagem, cadastro e exclusão permanente de empresas; consulta de usuários; criação de acessos adicionais; bloqueio e desbloqueio de empresas/usuários; redefinição de senha provisória. A exclusão permanente remove os usuários, sessões e o banco operacional da empresa.
 - **Cliente:** login, renovação e encerramento de sessão; consulta da sessão e do perfil; troca obrigatória da senha provisória no primeiro acesso; dashboard; cadastro e listagem de clientes, lançamentos financeiros, ordens de serviço, agendamentos e itens de estoque; atualização de status financeiro/OS; registro e consulta de movimentações de estoque.
 
-As rotas empresariais usam a empresa vinculada à sessão validada no backend. Os registros são isolados por empresa. No cadastro de cliente, somente o nome da empresa é obrigatório; e-mail, telefone, documento e endereço são opcionais. Receitas, ordens e agendamentos precisam ser associados a um cliente cadastrado; o estoque inicial cria uma movimentação de entrada, e o backend impede saídas maiores que o saldo disponível.
+As rotas empresariais usam a empresa vinculada à sessão validada no backend. Os registros são isolados por empresa. No cadastro de cliente, somente o nome é obrigatório; e-mail, telefone, documento e endereço são opcionais. Para o segmento automotivo, também é possível registrar placa, marca, modelo, ano e cor do veículo. Receitas, ordens e agendamentos precisam ser associados a um cliente cadastrado; o estoque inicial cria uma movimentação de entrada, e o backend impede saídas maiores que o saldo disponível.
 
 Agendamentos aceitam recorrência a cada 15 ou 30 dias, ou 3 ou 6 meses. A regra não tem data final; a API expande as ocorrências numa janela móvel dos próximos 2 meses e oculta da agenda as datas passadas ou além da janela, sem apagar os registros nem armazenar infinitas ocorrências.
 
@@ -178,7 +178,7 @@ O teste `postgres.integration.test.ts` executa somente quando `NEXVG_POSTGRES_TE
 
 ## Status do projeto
 
-Fase atual: autenticação, gestão de empresas e fluxos operacionais funcionais localmente; adaptador PostgreSQL, migrações e provisionamento de um banco por empresa implementados. As rotas administrativas e empresariais são separadas, e a empresa do cliente é obtida da sessão validada no backend. O administrador pode cadastrar empresas e acessos, consultar usuários e bloquear ou desbloquear empresas. No primeiro acesso, o cliente deve trocar a senha provisória. Os formulários operacionais atualizam as listas e o dashboard após salvar.
+Fase atual: autenticação, gestão de empresas e fluxos operacionais funcionais localmente; adaptador PostgreSQL, migrações e provisionamento de um banco por empresa implementados. O administrador pode cadastrar cada empresa como climatização/refrigeração ou loja automotiva. A interface e os cadastros adaptam os rótulos ao segmento, mantendo o mesmo backend e a separação de dados por empresa. No segmento automotivo, clientes podem ser associados aos dados do veículo, e ordens de serviço e estoque oferecem categorias automotivas. No primeiro acesso, o cliente deve trocar a senha provisória.
 
 O serviço PostgreSQL e as credenciais de conexão precisam ser configurados no ambiente para ativar e validar a persistência SQL. Recuperação de senha e hospedagem continuam fora do escopo atual.
 

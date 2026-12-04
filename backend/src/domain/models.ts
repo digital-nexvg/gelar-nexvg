@@ -9,6 +9,7 @@ import {
 } from "./operations.js";
 
 export const accountStatusSchema = z.enum(["active", "blocked"]);
+export const companySegmentSchema = z.enum(["climatization", "automotive"]);
 
 export const adminAccountSchema = z.object({
   id: z.string().uuid(),
@@ -23,6 +24,7 @@ export const companySchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1),
   email: z.string().email(),
+  segment: companySegmentSchema.default("climatization"),
   status: accountStatusSchema,
   createdAt: z.string().datetime(),
 });
@@ -66,6 +68,7 @@ export const dataStoreSchema = z
   .strict();
 
 export type AccountStatus = z.infer<typeof accountStatusSchema>;
+export type CompanySegment = z.infer<typeof companySegmentSchema>;
 export type AdminAccount = z.infer<typeof adminAccountSchema>;
 export type Company = z.infer<typeof companySchema>;
 export type CompanyUser = z.infer<typeof companyUserSchema>;

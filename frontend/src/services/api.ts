@@ -1,3 +1,5 @@
+import type { CompanySegment } from "../types/companySegment";
+
 export type AdminSessionUser = {
   id: string;
   login: string;
@@ -17,6 +19,7 @@ export type CompanySessionUser = {
     id: string;
     name: string;
     email: string;
+    segment: CompanySegment;
     status: "active" | "blocked";
   };
 };

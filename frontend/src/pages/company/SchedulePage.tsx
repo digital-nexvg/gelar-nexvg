@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import { useOutletContext } from "react-router-dom";
 import { PageHeader } from "../../components/PageHeader";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { StatusBadge, type StatusValue } from "../../components/StatusBadge";
-import { ApiError } from "../../services/api";
+import { ApiError, type CompanySessionUser } from "../../services/api";
 import {
   operationsApi,
   type Appointment,
@@ -51,9 +52,11 @@ function formatShortDate(value: string) {
 function AppointmentCard({
   appointment,
   showDate = false,
+  isAutomotive = false,
 }: {
   appointment: Appointment;
   showDate?: boolean;
+  isAutomotive?: boolean;
 }) {
   return (
     <article className="appointment-card">
@@ -73,7 +76,10 @@ function AppointmentCard({
         <p>{appointment.service}</p>
         <div className="appointment-card__details">
           <span>{appointment.address}</span>
-          <span>Técnico: {appointment.technician}</span>
+          <span>
+            {isAutomotive ? "Responsável" : "Técnico"}:{" "}
+            {appointment.technician}
+          </span>
           {appointment.recurrence !== "none" ? (
             <span>{recurrenceLabel(appointment.recurrence)}</span>
           ) : null}
@@ -85,6 +91,8 @@ function AppointmentCard({
 }
 
 export function SchedulePage() {
+  const sessionUser = useOutletContext<CompanySessionUser>();
+  const isAutomotive = sessionUser.company.segment === "automotive";
   const [activeView, setActiveView] = useState<ScheduleView>("upcoming");
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -177,9 +185,13 @@ export function SchedulePage() {
   return (
     <div className="module-page">
       <PageHeader
-        eyebrow="Rotina da equipe"
-        title="Agendamentos"
-        description="Acompanhe os próximos atendimentos ou filtre por dia e semana."
+        eyebrow={isAutomotive ? "Agenda da loja" : "Rotina da equipe"}
+        title={isAutomotive ? "Agenda de serviços" : "Agendamentos"}
+        description={
+          isAutomotive
+            ? "Organize instalações, aplicações de insulfilm e trocas de vidros."
+            : "Acompanhe os próximos atendimentos ou filtre por dia e semana."
+        }
         actions={
           <SegmentedControl
             label="Visualização dos agendamentos"
@@ -218,6 +230,7 @@ export function SchedulePage() {
               {upcomingAppointments.map((appointment) => (
                 <AppointmentCard
                   appointment={appointment}
+                  isAutomotive={isAutomotive}
                   key={appointment.id}
                   showDate
                 />
@@ -231,7 +244,11 @@ export function SchedulePage() {
           todayAppointments.length ? (
             <div className="daily-agenda">
               {todayAppointments.map((appointment) => (
-                <AppointmentCard appointment={appointment} key={appointment.id} />
+                <AppointmentCard
+                  appointment={appointment}
+                  isAutomotive={isAutomotive}
+                  key={appointment.id}
+                />
               ))}
             </div>
           ) : (

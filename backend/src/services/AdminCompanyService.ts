@@ -46,12 +46,14 @@ export class AdminCompanyService {
     email: string;
     login: string;
     temporaryPassword: string;
+    segment: Company["segment"];
   }) {
     const now = new Date().toISOString();
     const company: Company = {
       id: randomUUID(),
       name: input.companyName.trim(),
       email: input.email.trim().toLowerCase(),
+      segment: input.segment,
       status: "active",
       createdAt: now,
     };

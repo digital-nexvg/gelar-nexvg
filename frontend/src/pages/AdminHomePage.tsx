@@ -8,6 +8,11 @@ import {
 import { Button } from "../components/Button";
 import { PageHeader } from "../components/PageHeader";
 import { ApiError, apiRequest, jsonBody } from "../services/api";
+import {
+  COMPANY_SEGMENT_LABELS,
+  COMPANY_SEGMENT_OPTIONS,
+  type CompanySegment,
+} from "../types/companySegment";
 import type { AdminClient, AdminClientStatus } from "../types/adminClient";
 
 type ClientFilter = "all" | AdminClientStatus;
@@ -15,6 +20,7 @@ type ClientFilter = "all" | AdminClientStatus;
 type ClientFormValues = {
   companyName: string;
   email: string;
+  segment: CompanySegment;
   login: string;
   password: string;
 };
@@ -23,6 +29,7 @@ type ApiCompany = {
   id: string;
   name: string;
   email: string;
+  segment: CompanySegment;
   status: "active" | "inactive";
   createdAt: string;
   users: Array<{
@@ -40,6 +47,7 @@ function toAdminClient(company: ApiCompany): AdminClient {
     id: company.id,
     companyName: company.name,
     email: company.email,
+    segment: company.segment,
     status: company.status,
     passwordSetupComplete:
       company.users.length > 0 &&
@@ -113,6 +121,7 @@ function formatLastSeen(value: string | null) {
 const emptyForm: ClientFormValues = {
   companyName: "",
   email: "",
+  segment: "climatization",
   login: "",
   password: "",
 };
@@ -235,7 +244,10 @@ export function AdminHomePage() {
     }
   }
 
-  function updateFormValue(field: keyof ClientFormValues, value: string) {
+  function updateFormValue<Field extends keyof ClientFormValues>(
+    field: Field,
+    value: ClientFormValues[Field],
+  ) {
     setFormValues((current) => ({ ...current, [field]: value }));
     setFormError("");
   }
@@ -260,6 +272,7 @@ export function AdminHomePage() {
           email,
           login,
           temporaryPassword: formValues.password,
+          segment: formValues.segment,
         }),
       });
       setNewCredential({
@@ -430,6 +443,24 @@ export function AdminHomePage() {
           </div>
           <form className="admin-client-form" onSubmit={handleCreateClient}>
             <label>
+              <span>Segmento</span>
+              <select
+                onChange={(event) => {
+                  const option = COMPANY_SEGMENT_OPTIONS.find(
+                    (item) => item.value === event.target.value,
+                  );
+                  if (option) updateFormValue("segment", option.value);
+                }}
+                value={formValues.segment}
+              >
+                {COMPANY_SEGMENT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               <span>Nome da empresa</span>
               <input
                 autoComplete="organization"
@@ -585,6 +616,7 @@ export function AdminHomePage() {
               <thead>
                 <tr>
                   <th scope="col">Empresa</th>
+                  <th scope="col">Segmento</th>
                   <th scope="col">E-mail</th>
                   <th scope="col">Login</th>
                   <th scope="col">Status</th>
@@ -618,6 +650,9 @@ export function AdminHomePage() {
                           ) : null}
                         </span>
                       </button>
+                    </td>
+                    <td data-label="Segmento">
+                      {COMPANY_SEGMENT_LABELS[client.segment]}
                     </td>
                     <td data-label="E-mail">{client.email}</td>
                     <td data-label="Login">

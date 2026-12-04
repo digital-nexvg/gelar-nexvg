@@ -1,22 +1,33 @@
-import { Link } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import { ModuleIcon } from "../../components/ModuleIcon";
 import { PageHeader } from "../../components/PageHeader";
-import { REGISTRATION_OPTIONS } from "../../types/navigation";
+import type { CompanySessionUser } from "../../services/api";
+import { getRegistrationOptions } from "../../types/navigation";
 
 export function RegistrationCatalogPage() {
+  const sessionUser = useOutletContext<CompanySessionUser>();
+  const isAutomotive = sessionUser.company.segment === "automotive";
+  const registrationOptions = getRegistrationOptions(
+    sessionUser.company.segment,
+  );
+
   return (
     <div className="module-page">
       <PageHeader
         eyebrow="Ações rápidas"
         title="Cadastros"
-        description="Escolha o que deseja adicionar à operação da sua empresa."
+        description={
+          isAutomotive
+            ? "Escolha o que deseja adicionar à operação da sua loja automotiva."
+            : "Escolha o que deseja adicionar à operação da sua empresa."
+        }
       />
 
       <section
         aria-label="Opções de cadastro"
         className="registration-options"
       >
-        {REGISTRATION_OPTIONS.map((option) => (
+        {registrationOptions.map((option) => (
           <Link
             className="registration-option"
             key={option.to}

@@ -4,10 +4,10 @@ import {
   type FormEvent,
   type InputHTMLAttributes,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import { Button } from "../../components/Button";
 import { PageHeader } from "../../components/PageHeader";
-import { ApiError } from "../../services/api";
+import { ApiError, type CompanySessionUser } from "../../services/api";
 import {
   operationsApi,
   type Customer,
@@ -31,6 +31,7 @@ type FormField = {
       type: InputType;
       placeholder?: string;
       min?: number;
+      maxLength?: number;
       step?: string;
     }
   | {
@@ -53,6 +54,22 @@ type FormDefinition = {
   description: string;
   fields: FormField[];
 };
+
+const automotiveServiceOptions = [
+  { value: "window_film", label: "Aplicação de insulfilm" },
+  { value: "windshield_replacement", label: "Troca de para-brisa ou vidro" },
+  { value: "multimedia_installation", label: "Instalação de multimídia" },
+  {
+    value: "alarm_lock_installation",
+    label: "Instalação de alarmes ou travas elétricas",
+  },
+  {
+    value: "hitch_cover_installation",
+    label: "Instalação de engates ou capotas",
+  },
+  { value: "power_window_installation", label: "Instalação de vidro elétrico" },
+  { value: "other_automotive", label: "Outro serviço automotivo" },
+] as const;
 
 const formDefinitions: Record<RegistrationFormType, FormDefinition> = {
   customer: {
@@ -251,11 +268,188 @@ const formDefinitions: Record<RegistrationFormType, FormDefinition> = {
   },
 };
 
+function getFormDefinition(
+  formType: RegistrationFormType,
+  isAutomotive: boolean,
+): FormDefinition {
+  const definition = formDefinitions[formType];
+  if (!isAutomotive) {
+    return definition;
+  }
+
+  if (formType === "customer") {
+    const fields: FormField[] = [];
+    for (const field of definition.fields) {
+      fields.push(
+        field.name === "name" ? { ...field, label: "Nome do cliente" } : field,
+      );
+      if (field.name === "phone") {
+        fields.push(
+          {
+            name: "vehiclePlate",
+            label: "Placa",
+            kind: "input",
+            type: "text",
+            maxLength: 10,
+            placeholder: "ABC1D23",
+          },
+          {
+            name: "vehicleMake",
+            label: "Marca do veículo",
+            kind: "input",
+            type: "text",
+            maxLength: 80,
+            placeholder: "Ex.: Honda",
+          },
+          {
+            name: "vehicleModel",
+            label: "Modelo",
+            kind: "input",
+            type: "text",
+            maxLength: 100,
+            placeholder: "Ex.: Civic",
+          },
+          {
+            name: "vehicleYear",
+            label: "Ano/modelo",
+            kind: "input",
+            type: "text",
+            maxLength: 10,
+            placeholder: "Ex.: 2022",
+          },
+          {
+            name: "vehicleColor",
+            label: "Cor",
+            kind: "input",
+            type: "text",
+            maxLength: 50,
+            placeholder: "Ex.: Prata",
+          },
+        );
+      }
+    }
+
+    return {
+      ...definition,
+      eyebrow: "Cadastro de clientes e veículos",
+      title: "Novo cliente e veículo",
+      description:
+        "Cadastre o proprietário e, se desejar, os dados do veículo atendido.",
+      fields,
+    };
+  }
+
+  if (formType === "serviceOrder") {
+    return {
+      ...definition,
+      eyebrow: "Serviços automotivos",
+      title: "Nova ordem de serviço",
+      description:
+        "Registre instalações, insulfilm, troca de vidros e acessórios automotivos.",
+      fields: definition.fields.map((field) => {
+        if (field.name === "customerId") {
+          return { ...field, label: "Cliente / veículo" };
+        }
+        if (field.name === "serviceType" && field.kind === "select") {
+          return {
+            ...field,
+            label: "Serviço solicitado",
+            options: [...automotiveServiceOptions],
+          };
+        }
+        if (field.name === "equipment") {
+          return {
+            ...field,
+            label: "Veículo / serviço detalhado",
+            placeholder: "Ex.: Civic 2022 — multimídia de 9 polegadas",
+          };
+        }
+        if (field.name === "problem") {
+          return {
+            ...field,
+            label: "Detalhes do serviço",
+            placeholder: "Descreva o que será instalado, trocado ou reparado.",
+          };
+        }
+        return field;
+      }),
+    };
+  }
+
+  if (formType === "appointment") {
+    return {
+      ...definition,
+      eyebrow: "Agenda da loja",
+      description:
+        "Agende instalações, aplicações de insulfilm e trocas de vidros.",
+      fields: definition.fields.map((field) => {
+        if (field.name === "customerId") {
+          return { ...field, label: "Cliente / veículo" };
+        }
+        if (field.name === "service") {
+          return {
+            ...field,
+            label: "Serviço automotivo",
+            placeholder: "Ex.: instalação de alarme",
+          };
+        }
+        if (field.name === "technician") {
+          return { ...field, label: "Responsável pelo serviço" };
+        }
+        return field;
+      }),
+    };
+  }
+
+  if (formType === "finance") {
+    return {
+      ...definition,
+      fields: definition.fields.map((field) =>
+        field.name === "customerId"
+          ? { ...field, label: "Cliente / veículo" }
+          : field,
+      ),
+    };
+  }
+
+  if (formType === "inventory") {
+    return {
+      ...definition,
+      eyebrow: "Peças e acessórios",
+      title: "Cadastrar item no estoque",
+      description:
+        "Adicione peças, acessórios e configure o nível mínimo de reposição.",
+      fields: definition.fields.map((field) => {
+        if (field.name === "name") {
+          return { ...field, label: "Nome da peça ou acessório" };
+        }
+        if (field.name === "category" && field.kind === "select") {
+          return {
+            ...field,
+            options: [
+              { value: "automotive", label: "Peças e acessórios automotivos" },
+              { value: "other", label: "Outros" },
+            ],
+          };
+        }
+        if (field.name === "supplier") {
+          return { ...field, label: "Fornecedor (opcional)" };
+        }
+        return field;
+      }),
+    };
+  }
+
+  return definition;
+}
+
 export function RegistrationFormPage({
   formType,
 }: {
   formType: RegistrationFormType;
 }) {
+  const sessionUser = useOutletContext<CompanySessionUser>();
+  const isAutomotive = sessionUser.company.segment === "automotive";
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -263,7 +457,7 @@ export function RegistrationFormPage({
   const [customersLoading, setCustomersLoading] = useState(false);
   const [customersError, setCustomersError] = useState("");
   const [financeKind, setFinanceKind] = useState<"income" | "expense">("income");
-  const definition = formDefinitions[formType];
+  const definition = getFormDefinition(formType, isAutomotive);
   const needsCustomers =
     (formType === "finance" && financeKind === "income") ||
     formType === "serviceOrder" ||
@@ -306,7 +500,7 @@ export function RegistrationFormPage({
     setError("");
 
     try {
-      await submitRegistration(formType, values);
+      await submitRegistration(formType, values, isAutomotive);
       form.reset();
       setFinanceKind("income");
       setSubmitted(true);
@@ -398,7 +592,7 @@ export function RegistrationFormPage({
                     </option>
                     {customers.map((customer) => (
                       <option key={customer.id} value={customer.id}>
-                        {customer.name}
+                        {customerOptionLabel(customer, isAutomotive)}
                       </option>
                     ))}
                   </select>
@@ -418,6 +612,7 @@ export function RegistrationFormPage({
                     placeholder={field.placeholder}
                     required={field.required}
                     step={field.step}
+                    maxLength={field.maxLength}
                     type={field.type}
                   />
                 )}
@@ -486,6 +681,7 @@ export function RegistrationFormPage({
 async function submitRegistration(
   formType: RegistrationFormType,
   values: FormData,
+  isAutomotive: boolean,
 ) {
   if (formType === "customer") {
     await operationsApi.createCustomer({
@@ -497,6 +693,11 @@ async function submitRegistration(
       number: formValue(values, "number"),
       neighborhood: formValue(values, "neighborhood"),
       city: formValue(values, "city"),
+      vehiclePlate: formValue(values, "vehiclePlate").toUpperCase(),
+      vehicleMake: formValue(values, "vehicleMake"),
+      vehicleModel: formValue(values, "vehicleModel"),
+      vehicleYear: formValue(values, "vehicleYear"),
+      vehicleColor: formValue(values, "vehicleColor"),
       notes: formValue(values, "notes"),
     });
     return;
@@ -535,7 +736,17 @@ async function submitRegistration(
       serviceType: choice(
         values,
         "serviceType",
-        ["installation", "preventive", "corrective", "cleaning", "repair"],
+        isAutomotive
+          ? [
+              "window_film",
+              "windshield_replacement",
+              "multimedia_installation",
+              "alarm_lock_installation",
+              "hitch_cover_installation",
+              "power_window_installation",
+              "other_automotive",
+            ]
+          : ["installation", "preventive", "corrective", "cleaning", "repair"],
         "tipo de serviço",
       ),
       equipment: formValue(values, "equipment"),
@@ -582,7 +793,9 @@ async function submitRegistration(
     category: choice(
       values,
       "category",
-      ["refrigerant", "electrical", "piping", "insulation", "other"],
+      isAutomotive
+        ? ["automotive", "other"]
+        : ["refrigerant", "electrical", "piping", "insulation", "other"],
       "categoria",
     ),
     unit: choice(
@@ -595,6 +808,20 @@ async function submitRegistration(
     minimum: Number(formValue(values, "minimum")),
     supplier: formValue(values, "supplier"),
   });
+}
+
+function customerOptionLabel(customer: Customer, isAutomotive: boolean) {
+  if (!isAutomotive) {
+    return customer.name;
+  }
+
+  const vehicleDetails = [
+    customer.vehiclePlate,
+    [customer.vehicleMake, customer.vehicleModel].filter(Boolean).join(" "),
+  ].filter(Boolean);
+  return vehicleDetails.length
+    ? `${customer.name} · ${vehicleDetails.join(" · ")}`
+    : customer.name;
 }
 
 function formValue(values: FormData, name: string) {

@@ -21,6 +21,7 @@ const modules: Array<{
   icon: "finance" | "orders" | "schedule" | "inventory";
   title: string;
   description: string;
+  automotiveDescription: string;
   note: (summary: DashboardSummary) => string;
 }> = [
   {
@@ -28,6 +29,8 @@ const modules: Array<{
     icon: "finance" as const,
     title: "Financeiro",
     description: "Acompanhe recebimentos, despesas e fluxo de caixa.",
+    automotiveDescription:
+      "Acompanhe pagamentos de serviços, peças e acessórios.",
     note: (summary) => `${currency.format(summary.pendingReceivables)} a receber`,
   },
   {
@@ -35,6 +38,8 @@ const modules: Array<{
     icon: "orders" as const,
     title: "Ordens de serviço",
     description: "Consulte atendimentos, diagnósticos e serviços da equipe.",
+    automotiveDescription:
+      "Acompanhe instalações, insulfilm, vidros e acessórios automotivos.",
     note: (summary) => `${summary.openServiceOrders} ordens em aberto`,
   },
   {
@@ -42,6 +47,8 @@ const modules: Array<{
     icon: "schedule" as const,
     title: "Agendamentos",
     description: "Organize a rotina diária e semanal dos técnicos.",
+    automotiveDescription:
+      "Organize instalações, trocas e retiradas de veículos.",
     note: (summary) => `${summary.appointmentsToday} atendimentos hoje`,
   },
   {
@@ -49,12 +56,15 @@ const modules: Array<{
     icon: "inventory" as const,
     title: "Estoque",
     description: "Confira peças, insumos e níveis mínimos de reposição.",
+    automotiveDescription:
+      "Confira peças, acessórios e materiais de instalação.",
     note: (summary) => `${summary.lowStockCount} itens abaixo do mínimo`,
   },
 ];
 
 export function CompanyHomePage() {
   const sessionUser = useOutletContext<CompanySessionUser>();
+  const isAutomotive = sessionUser.company.segment === "automotive";
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
@@ -92,7 +102,11 @@ export function CompanyHomePage() {
       <PageHeader
         eyebrow={todayLabel}
         title={`Olá, ${sessionUser.company.name}`}
-        description="Acompanhe a operação e acesse os módulos de gestão da sua empresa."
+        description={
+          isAutomotive
+            ? "Acompanhe clientes, veículos, serviços e resultados da sua loja."
+            : "Acompanhe a operação e acesse os módulos de gestão da sua empresa."
+        }
       />
       <section
         className="metrics-grid metrics-grid--four"
@@ -135,7 +149,9 @@ export function CompanyHomePage() {
             </span>
             <span className="overview-card__title">{module.title}</span>
             <span className="overview-card__description">
-              {module.description}
+              {isAutomotive
+                ? module.automotiveDescription
+                : module.description}
             </span>
             <span className="overview-card__note">
               {summary
@@ -156,8 +172,14 @@ export function CompanyHomePage() {
       >
         <div className="panel__heading">
           <div>
-            <h2 id="overview-clients-title">Clientes</h2>
-            <p>Lista de clientes da empresa</p>
+            <h2 id="overview-clients-title">
+              {isAutomotive ? "Clientes e veículos" : "Clientes"}
+            </h2>
+            <p>
+              {isAutomotive
+                ? "Consulte proprietários e os veículos cadastrados."
+                : "Lista de clientes da empresa"}
+            </p>
           </div>
           <div className="overview-clients__actions">
             <span className="panel__count">
@@ -193,14 +215,20 @@ export function CompanyHomePage() {
                 </span>
                 <span className="overview-clients__details">
                   <strong className="overview-clients__name">{client.name}</strong>
-                  <span>{client.email}</span>
+                  <span>
+                    {isAutomotive
+                      ? vehicleSummary(client) || client.email
+                      : client.email}
+                  </span>
                 </span>
               </li>
             ))}
           </ul>
         ) : (
           <p className="overview-clients__message">
-            Nenhum cliente cadastrado.{" "}
+            {isAutomotive
+              ? "Nenhum cliente ou veículo cadastrado. "
+              : "Nenhum cliente cadastrado. "}
             <Link to={COMPANY_ROUTES.customerRegistration}>
               Cadastrar primeiro cliente
             </Link>
@@ -222,6 +250,15 @@ export function CompanyHomePage() {
       </aside>
     </div>
   );
+}
+
+function vehicleSummary(customer: Customer) {
+  const details = [
+    customer.vehiclePlate,
+    [customer.vehicleMake, customer.vehicleModel].filter(Boolean).join(" "),
+    customer.vehicleYear,
+  ].filter(Boolean);
+  return details.join(" · ");
 }
 
 function getErrorMessage(error: unknown) {

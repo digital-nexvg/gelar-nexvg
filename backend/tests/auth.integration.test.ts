@@ -69,6 +69,7 @@ describe("authentication and company access", () => {
         temporaryPassword: temporaryClientPassword,
       })
       .expect(201);
+    expect(created.body.company.segment).toBe("climatization");
     expect(created.body.initialUser.mustChangePassword).toBe(true);
     expect(JSON.stringify(created.body)).not.toContain(
       temporaryClientPassword,
@@ -159,6 +160,97 @@ describe("authentication and company access", () => {
     expect(stored).toContain("$2");
     expect(stored).not.toContain(temporaryClientPassword);
     expect(stored).not.toContain(permanentClientPassword);
+  });
+
+  it("uses the automotive segment and persists vehicle details on customers", async () => {
+    await adminAgent
+      .post("/api/v1/admin/auth/login")
+      .send({ login: "nexvg-admin", password: initialAdminPassword })
+      .expect(200);
+
+    await adminAgent
+      .post("/api/v1/admin/companies")
+      .send({
+        companyName: "Auto Centro",
+        email: "contato@autocentro.test",
+        login: "auto-centro",
+        temporaryPassword: temporaryClientPassword,
+        segment: "automotive",
+      })
+      .expect(201)
+      .then(({ body }) => {
+        expect(body.company.segment).toBe("automotive");
+      });
+
+    const clientAgent = request.agent(app);
+    const login = await clientAgent
+      .post("/api/v1/client/auth/login")
+      .send({ login: "auto-centro", password: temporaryClientPassword })
+      .expect(200);
+    expect(login.body.user.company.segment).toBe("automotive");
+
+    await clientAgent
+      .post("/api/v1/client/auth/change-password")
+      .send({
+        currentPassword: temporaryClientPassword,
+        newPassword: permanentClientPassword,
+      })
+      .expect(200);
+
+    const createdCustomer = await clientAgent
+      .post("/api/v1/client/customers")
+      .send({
+        name: "Marina Costa",
+        phone: "11999990000",
+        vehiclePlate: "ABC1D23",
+        vehicleMake: "Honda",
+        vehicleModel: "Civic",
+        vehicleYear: "2022",
+        vehicleColor: "Prata",
+      })
+      .expect(201);
+    expect(createdCustomer.body.customer).toMatchObject({
+      vehiclePlate: "ABC1D23",
+      vehicleMake: "Honda",
+      vehicleModel: "Civic",
+      vehicleYear: "2022",
+      vehicleColor: "Prata",
+    });
+
+    const listedCustomers = await clientAgent
+      .get("/api/v1/client/customers")
+      .expect(200);
+    expect(listedCustomers.body.customers[0]).toMatchObject({
+      vehiclePlate: "ABC1D23",
+      vehicleModel: "Civic",
+    });
+
+    const serviceOrder = await clientAgent
+      .post("/api/v1/client/service-orders")
+      .send({
+        customerId: createdCustomer.body.customer.id,
+        phone: "11999990000",
+        serviceType: "window_film",
+        equipment: "Honda Civic 2022",
+        address: "Rua Central, 100",
+        date: new Date().toISOString().slice(0, 10),
+        priority: "normal",
+        problem: "Aplicação de película nos vidros laterais.",
+      })
+      .expect(201);
+    expect(serviceOrder.body.order.serviceType).toBe("window_film");
+
+    const inventoryItem = await clientAgent
+      .post("/api/v1/client/inventory/items")
+      .send({
+        name: "Película automotiva",
+        category: "automotive",
+        unit: "meter",
+        quantity: 20,
+        minimum: 5,
+      })
+      .expect(201);
+    expect(inventoryItem.body.item.category).toBe("automotive");
   });
 
   it("does not allow a client session to use administrative endpoints", async () => {

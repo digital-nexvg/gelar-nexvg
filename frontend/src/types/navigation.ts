@@ -1,3 +1,5 @@
+import type { CompanySegment } from "./companySegment";
+
 export const APP_ROUTES = {
   access: "/login",
   platformAdmin: "/admin",
@@ -61,6 +63,44 @@ export const REGISTRATION_OPTIONS = [
     description: "Adicione materiais e defina níveis de reposição.",
   },
 ] as const;
+
+export function getRegistrationOptions(segment: CompanySegment) {
+  if (segment !== "automotive") {
+    return REGISTRATION_OPTIONS;
+  }
+
+  return REGISTRATION_OPTIONS.map((option) => {
+    if (option.formType === "customer") {
+      return {
+        ...option,
+        label: "Clientes e veículos",
+        description: "Cadastre proprietários e os dados dos veículos atendidos.",
+      };
+    }
+    if (option.formType === "serviceOrder") {
+      return {
+        ...option,
+        description:
+          "Registre instalações, insulfilm, vidros e acessórios automotivos.",
+      };
+    }
+    if (option.formType === "appointment") {
+      return {
+        ...option,
+        description:
+          "Agende instalações, trocas e outros serviços para os veículos.",
+      };
+    }
+    if (option.formType === "inventory") {
+      return {
+        ...option,
+        label: "Peças e estoque",
+        description: "Controle peças, acessórios e materiais de instalação.",
+      };
+    }
+    return option;
+  });
+}
 
 export type RegistrationFormType =
   (typeof REGISTRATION_OPTIONS)[number]["formType"];

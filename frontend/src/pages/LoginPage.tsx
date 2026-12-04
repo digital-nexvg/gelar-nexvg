@@ -48,7 +48,7 @@ export function LoginPage() {
         <section className="login-page__intro" aria-labelledby="welcome-title">
           <Brand subtitle="Área do cliente" />
           <div className="login-page__message">
-            <span className="login-page__eyebrow">Gestão para climatização</span>
+            <span className="login-page__eyebrow">Gestão empresarial NEXVG</span>
             <h1 id="welcome-title">
               Sua operação
               <br />
@@ -62,7 +62,7 @@ export function LoginPage() {
             <span className="login-page__note-icon" aria-hidden="true">
               ✓
             </span>
-            Feito para empresas de climatização e refrigeração
+            Para climatização, refrigeração e lojas automotivas
           </div>
         </section>
 

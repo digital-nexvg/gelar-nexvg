@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { companySegmentSchema } from "../domain/models.js";
 
 const loginSchema = z.string().trim().min(3).max(80);
 const emailSchema = z.string().trim().email().max(254).transform((value) => value.toLowerCase());
@@ -20,6 +21,7 @@ export const createCompanySchema = z.object({
   email: emailSchema,
   login: loginSchema,
   temporaryPassword: passwordSchema,
+  segment: companySegmentSchema.optional().default("climatization"),
 });
 
 export const createCompanyUserSchema = z.object({

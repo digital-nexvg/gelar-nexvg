@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useOutletContext } from "react-router-dom";
 import { MetricCard } from "../../components/MetricCard";
 import { PageHeader } from "../../components/PageHeader";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { StatusBadge, type StatusValue } from "../../components/StatusBadge";
-import { ApiError } from "../../services/api";
+import { ApiError, type CompanySessionUser } from "../../services/api";
 import {
   operationsApi,
   type InventoryItem,
@@ -22,6 +23,7 @@ const categoryLabels: Record<InventoryItem["category"], string> = {
   electrical: "Elétrica",
   piping: "Tubulação",
   insulation: "Isolamento",
+  automotive: "Peças e acessórios automotivos",
   other: "Outros",
 };
 
@@ -48,6 +50,8 @@ function formatDate(value: string) {
 }
 
 export function InventoryPage() {
+  const sessionUser = useOutletContext<CompanySessionUser>();
+  const isAutomotive = sessionUser.company.segment === "automotive";
   const [activeView, setActiveView] = useState<InventoryView>("items");
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
@@ -109,9 +113,13 @@ export function InventoryPage() {
   return (
     <div className="module-page">
       <PageHeader
-        eyebrow="Materiais e reposição"
-        title="Estoque"
-        description="Consulte saldos e registre entradas e saídas de materiais."
+        eyebrow={isAutomotive ? "Peças e reposição" : "Materiais e reposição"}
+        title={isAutomotive ? "Peças e estoque" : "Estoque"}
+        description={
+          isAutomotive
+            ? "Consulte peças, acessórios e materiais de instalação."
+            : "Consulte saldos e registre entradas e saídas de materiais."
+        }
         actions={
           <SegmentedControl
             label="Visualização do estoque"
@@ -126,7 +134,11 @@ export function InventoryPage() {
         <MetricCard
           label="Itens cadastrados"
           value={String(items.length).padStart(2, "0")}
-          detail="Peças, componentes e insumos"
+          detail={
+            isAutomotive
+              ? "Peças, acessórios e insumos"
+              : "Peças, componentes e insumos"
+          }
           tone="blue"
         />
         <MetricCard
