@@ -414,11 +414,20 @@ function getFormDefinition(
   if (formType === "finance") {
     return {
       ...definition,
-      fields: definition.fields.map((field) =>
-        field.name === "customerId"
-          ? { ...field, label: "Cliente / veículo" }
-          : field,
-      ),
+      fields: [
+        ...definition.fields.map((field) =>
+          field.name === "customerId"
+            ? { ...field, label: "Cliente / veículo" }
+            : field,
+        ),
+        {
+          name: "serviceDate",
+          label: "Data do serviço",
+          kind: "input",
+          type: "date",
+          when: { field: "kind", value: "income" },
+        },
+      ],
     };
   }
 
@@ -473,6 +482,9 @@ export function RegistrationFormPage({
   const [materialRows, setMaterialRows] = useState<number[]>([]);
   const nextMaterialRowId = useRef(0);
   const [financeKind, setFinanceKind] = useState<"income" | "expense">("income");
+  const [financeCategory, setFinanceCategory] = useState("");
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [selectedFinanceCustomerId, setSelectedFinanceCustomerId] = useState("");
   const definition = getFormDefinition(formType, isAutomotive);
   const needsFinanceOptions =
     formType === "finance" && financeKind === "income";
@@ -555,10 +567,30 @@ export function RegistrationFormPage({
     setError("");
 
     try {
+      if (
+        formType === "finance" &&
+        financeKind === "income" &&
+        isAutomotive &&
+        !selectedFinanceCustomerId
+      ) {
+        throw new Error("Busque e selecione o cliente pelo nome ou pela placa.");
+      }
+      if (
+        formType === "finance" &&
+        financeKind === "income" &&
+        isAutomotive &&
+        financeCategory === "service" &&
+        !formValue(values, "serviceDate")
+      ) {
+        throw new Error("Informe a data do serviço.");
+      }
       await submitRegistration(formType, values, isAutomotive, materialRows);
       form.reset();
       setFinanceKind("income");
+      setFinanceCategory("");
       setMaterialRows([]);
+      setCustomerSearch("");
+      setSelectedFinanceCustomerId("");
       setSubmitted(true);
     } catch (requestError) {
       setError(getErrorMessage(requestError));
@@ -598,6 +630,13 @@ export function RegistrationFormPage({
             )
             .map((field) => {
             const fieldId = `registration-${formType}-${field.name}`;
+            const serviceDateRequired =
+              formType === "finance" &&
+              isAutomotive &&
+              financeKind === "income" &&
+              financeCategory === "service" &&
+              field.name === "serviceDate";
+            const fieldRequired = Boolean(field.required || serviceDateRequired);
 
             return (
               <label className="registration-form__field" htmlFor={fieldId} key={field.name}>
@@ -621,8 +660,11 @@ export function RegistrationFormPage({
                       ) {
                         setFinanceKind(event.target.value);
                       }
+                      if (field.name === "category") {
+                        setFinanceCategory(event.target.value);
+                      }
                     }}
-                    required={field.required}
+                    required={fieldRequired}
                   >
                     <option value="">Selecione</option>
                     {field.options.map((option) => (
@@ -632,26 +674,67 @@ export function RegistrationFormPage({
                     ))}
                   </select>
                 ) : field.kind === "customer-select" ? (
-                  <select
-                    defaultValue=""
-                    disabled={customersLoading || customers.length === 0}
-                    id={fieldId}
-                    name={field.name}
-                    required={field.required}
-                  >
-                    <option value="">
-                      {customersLoading
-                        ? "Carregando clientes..."
-                        : customers.length
-                          ? "Selecione um cliente"
-                          : "Cadastre um cliente primeiro"}
-                    </option>
-                    {customers.map((customer) => (
-                      <option key={customer.id} value={customer.id}>
-                        {customerOptionLabel(customer, isAutomotive)}
+                  formType === "finance" && isAutomotive ? (
+                    <div className="customer-picker">
+                      <input
+                        autoComplete="off"
+                        disabled={customersLoading || customers.length === 0}
+                        id={fieldId}
+                        onChange={(event) => {
+                          setCustomerSearch(event.target.value);
+                          setSelectedFinanceCustomerId("");
+                        }}
+                        placeholder={
+                          customersLoading
+                            ? "Carregando clientes..."
+                            : customers.length
+                              ? "Digite o nome ou a placa"
+                              : "Cadastre um cliente primeiro"
+                        }
+                        required={fieldRequired}
+                        type="search"
+                        value={customerSearch}
+                      />
+                      <input
+                        name={field.name}
+                        type="hidden"
+                        value={selectedFinanceCustomerId}
+                      />
+                      {customerSearch && !selectedFinanceCustomerId ? (
+                        <CustomerSearchResults
+                          customers={customers}
+                          query={customerSearch}
+                          onSelect={(customer) => {
+                            setSelectedFinanceCustomerId(customer.id);
+                            setCustomerSearch(
+                              customerOptionLabel(customer, true),
+                            );
+                          }}
+                        />
+                      ) : null}
+                    </div>
+                  ) : (
+                    <select
+                      defaultValue=""
+                      disabled={customersLoading || customers.length === 0}
+                      id={fieldId}
+                      name={field.name}
+                      required={fieldRequired}
+                    >
+                      <option value="">
+                        {customersLoading
+                          ? "Carregando clientes..."
+                          : customers.length
+                            ? "Selecione um cliente"
+                            : "Cadastre um cliente primeiro"}
                       </option>
-                    ))}
-                  </select>
+                      {customers.map((customer) => (
+                        <option key={customer.id} value={customer.id}>
+                          {customerOptionLabel(customer, isAutomotive)}
+                        </option>
+                      ))}
+                    </select>
+                  )
                 ) : field.kind === "service-order-select" ? (
                   <select
                     defaultValue=""
@@ -675,7 +758,7 @@ export function RegistrationFormPage({
                     id={fieldId}
                     name={field.name}
                     placeholder={field.placeholder}
-                    required={field.required}
+                    required={fieldRequired}
                     rows={field.rows ?? 4}
                   />
                 ) : (
@@ -684,7 +767,14 @@ export function RegistrationFormPage({
                     min={field.min}
                     name={field.name}
                     placeholder={field.placeholder}
-                    required={field.required}
+                    required={fieldRequired}
+                    defaultValue={
+                      formType === "finance" &&
+                      isAutomotive &&
+                      field.name === "serviceDate"
+                        ? todayDateInputValue()
+                        : undefined
+                    }
                     step={field.step}
                     maxLength={field.maxLength}
                     type={field.type}
@@ -879,6 +969,7 @@ async function submitRegistration(
       ),
       amount: Number(formValue(values, "amount")),
       dueDate: formValue(values, "dueDate"),
+      serviceDate: formValue(values, "serviceDate") || null,
       paymentMethod: optionalChoice(
         values,
         "paymentMethod",
@@ -986,6 +1077,79 @@ function customerOptionLabel(customer: Customer, isAutomotive: boolean) {
   return vehicleDetails.length
     ? `${customer.name} · ${vehicleDetails.join(" · ")}`
     : customer.name;
+}
+
+function CustomerSearchResults({
+  customers,
+  query,
+  onSelect,
+}: {
+  customers: Customer[];
+  query: string;
+  onSelect: (customer: Customer) => void;
+}) {
+  const normalizedQuery = normalizeCustomerSearch(query);
+  const normalizedPlateQuery = query.toLocaleUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!normalizedQuery && !normalizedPlateQuery) {
+    return (
+      <div className="customer-picker__results">
+        <p role="status">Digite o nome ou a placa para pesquisar.</p>
+      </div>
+    );
+  }
+  const matchingCustomers = customers.filter(
+    (customer) =>
+      normalizeCustomerSearch(customer.name).includes(normalizedQuery) ||
+      (normalizedPlateQuery.length > 0 &&
+        customer.vehiclePlate
+          .toLocaleUpperCase()
+          .replace(/[^A-Z0-9]/g, "")
+          .includes(normalizedPlateQuery)),
+  );
+  const visibleCustomers = matchingCustomers.slice(0, 8);
+
+  return (
+    <div className="customer-picker__results">
+      {visibleCustomers.length ? (
+        <>
+          <ul>
+            {visibleCustomers.map((customer) => (
+              <li key={customer.id}>
+                <button
+                  onClick={() => onSelect(customer)}
+                  type="button"
+                >
+                  {customerOptionLabel(customer, true)}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {matchingCustomers.length > visibleCustomers.length ? (
+            <p role="status">
+              Digite mais para refinar ({matchingCustomers.length} resultados).
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p role="status">Nenhum cliente encontrado por esse nome ou placa.</p>
+      )}
+    </div>
+  );
+}
+
+function normalizeCustomerSearch(value: string) {
+  return value
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR");
+}
+
+function todayDateInputValue() {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${today.getFullYear()}-${month}-${day}`;
 }
 
 function formValue(values: FormData, name: string) {

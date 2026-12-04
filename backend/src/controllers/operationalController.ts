@@ -62,6 +62,17 @@ export function createOperationalController(service: OperationalService) {
       );
       response.status(204).end();
     },
+    updateFinancialEntryServiceDate: async (
+      request: Request,
+      response: Parameters<RequestHandler>[1],
+    ) => {
+      await service.updateFinancialEntryServiceDate(
+        getCompanyId(request),
+        routeId(request, "entryId"),
+        request.body.serviceDate,
+      );
+      response.status(204).end();
+    },
     listServiceOrders: async (
       request: Request,
       response: Parameters<RequestHandler>[1],

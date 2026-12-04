@@ -189,7 +189,7 @@ export function CustomersPage() {
             <div>
               <h2 id="customer-history-title">Histórico de serviços</h2>
               <p>
-                Vincule a receita à ordem de serviço no financeiro; o registro é criado quando ela for marcada como paga.
+                Serviços são registrados quando a receita é marcada como paga. A OS é opcional.
               </p>
             </div>
             <span className="panel__count">{history.length} registros</span>
@@ -202,9 +202,17 @@ export function CustomersPage() {
               {history.map((record) => (
                 <li className="customer-history-item" key={record.financialEntryId}>
                   <div className="customer-history-item__service">
-                    <strong>{serviceLabels[record.serviceType]}</strong>
-                    <span>{record.description}</span>
-                    <small>{record.serviceOrderNumber}</small>
+                    <strong>
+                      {record.serviceType
+                        ? serviceLabels[record.serviceType]
+                        : record.description}
+                    </strong>
+                    {record.serviceType ? (
+                      <span>{record.description}</span>
+                    ) : null}
+                    {record.serviceOrderNumber ? (
+                      <small>{record.serviceOrderNumber}</small>
+                    ) : null}
                   </div>
                   <time dateTime={record.serviceDate}>{formatDate(record.serviceDate)}</time>
                   <strong className="customer-history-item__amount">{currency.format(record.amount)}</strong>

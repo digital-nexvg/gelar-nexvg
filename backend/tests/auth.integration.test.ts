@@ -266,6 +266,7 @@ describe("authentication and company access", () => {
         category: "service",
         amount: 400,
         dueDate: today,
+        serviceDate: today,
         serviceOrderId: serviceOrder.body.order.id,
         materials: [
           { itemId: inventoryItem.body.item.id, quantity: 2 },
@@ -312,6 +313,81 @@ describe("authentication and company access", () => {
       .expect(200);
     expect(unchangedServiceHistory.body.history).toHaveLength(1);
 
+    const serviceWithoutOrder = await clientAgent
+      .post("/api/v1/client/financial-entries")
+      .send({
+        customerId: createdCustomer.body.customer.id,
+        description: "Instalação de alarme",
+        kind: "income",
+        category: "service",
+        amount: 250,
+        dueDate: today,
+        serviceDate: today,
+      })
+      .expect(201);
+    expect(serviceWithoutOrder.body.entry.serviceOrderId).toBeNull();
+    await clientAgent
+      .patch(`/api/v1/client/financial-entries/${serviceWithoutOrder.body.entry.id}/status`)
+      .send({ status: "paid" })
+      .expect(204);
+    const historyWithoutOrder = await clientAgent
+      .get(`/api/v1/client/customers/${createdCustomer.body.customer.id}/service-history`)
+      .expect(200);
+    expect(historyWithoutOrder.body.history).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          financialEntryId: serviceWithoutOrder.body.entry.id,
+          serviceOrderId: null,
+          serviceOrderNumber: null,
+          serviceDate: today,
+          serviceType: null,
+          description: "Instalação de alarme",
+          amount: 250,
+        }),
+      ]),
+    );
+
+    const legacyPaidEntryId = randomUUID();
+    await repository.createFinancialEntry(
+      {
+        id: legacyPaidEntryId,
+        companyId: login.body.user.company.id,
+        customerId: createdCustomer.body.customer.id,
+        serviceOrderId: null,
+        serviceDate: null,
+        counterparty: "Marina Costa",
+        description: "Troca de para-brisa",
+        kind: "income",
+        category: "service",
+        status: "paid",
+        amount: 800,
+        dueDate: today,
+        paymentMethod: null,
+        serviceOrder: null,
+        createdAt: new Date().toISOString(),
+      },
+      [],
+    );
+    await clientAgent
+      .patch(`/api/v1/client/financial-entries/${legacyPaidEntryId}/service-date`)
+      .send({ serviceDate: today })
+      .expect(204);
+    const recoveredHistory = await clientAgent
+      .get(`/api/v1/client/customers/${createdCustomer.body.customer.id}/service-history`)
+      .expect(200);
+    expect(recoveredHistory.body.history).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          financialEntryId: legacyPaidEntryId,
+          serviceOrderId: null,
+          serviceDate: today,
+          serviceType: null,
+          description: "Troca de para-brisa",
+          amount: 800,
+        }),
+      ]),
+    );
+
     const updatedInventory = await clientAgent
       .get("/api/v1/client/inventory/items")
       .expect(200);
@@ -333,10 +409,10 @@ describe("authentication and company access", () => {
       .get("/api/v1/client/dashboard")
       .expect(200);
     expect(dashboard.body.summary).toMatchObject({
-      monthlyIncome: 400,
+      monthlyIncome: 1450,
       monthlyExpenses: 50,
       monthlyMaterialCosts: 21,
-      netProfit: 329,
+      netProfit: 1379,
     });
 
     await clientAgent
@@ -348,6 +424,7 @@ describe("authentication and company access", () => {
         category: "service",
         amount: 100,
         dueDate: today,
+        serviceDate: today,
         serviceOrderId: serviceOrder.body.order.id,
         materials: [
           { itemId: inventoryItem.body.item.id, quantity: 100 },
@@ -358,7 +435,7 @@ describe("authentication and company access", () => {
     const unchangedEntries = await clientAgent
       .get("/api/v1/client/financial-entries")
       .expect(200);
-    expect(unchangedEntries.body.entries).toHaveLength(2);
+    expect(unchangedEntries.body.entries).toHaveLength(4);
     const unchangedInventory = await clientAgent
       .get("/api/v1/client/inventory/items")
       .expect(200);

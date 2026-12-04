@@ -426,6 +426,36 @@ export class JsonIdentityRepository implements ApplicationRepository {
     });
   }
 
+  async updateFinancialEntryServiceDate(
+    companyId: string,
+    entryId: string,
+    serviceDate: string,
+    serviceHistory?: CustomerServiceHistory,
+  ) {
+    await this.mutate((store) => {
+      const entry = store.financialEntries.find(
+        (item) => item.id === entryId && item.companyId === companyId,
+      );
+      if (!entry) {
+        throw new AppError(
+          404,
+          "FINANCIAL_ENTRY_NOT_FOUND",
+          "Lançamento financeiro não encontrado.",
+        );
+      }
+      entry.serviceDate = serviceDate;
+      if (
+        serviceHistory &&
+        !store.customerServiceHistory.some(
+          (history) =>
+            history.financialEntryId === serviceHistory.financialEntryId,
+        )
+      ) {
+        store.customerServiceHistory.push(serviceHistory);
+      }
+    });
+  }
+
   async listCustomerServiceHistory(companyId: string, customerId: string) {
     return (await this.readStore()).customerServiceHistory
       .filter(

@@ -31,6 +31,7 @@ export type FinanceEntry = {
   status: "pending" | "paid" | "overdue";
   amount: number;
   dueDate: string;
+  serviceDate: string | null;
   paymentMethod: "pix" | "cash" | "card" | "transfer" | "boleto" | null;
   serviceOrderId: string | null;
   serviceOrder: string | null;
@@ -40,11 +41,11 @@ export type FinanceEntry = {
 export type CustomerServiceHistory = {
   companyId: string;
   financialEntryId: string;
-  serviceOrderId: string;
+  serviceOrderId: string | null;
   customerId: string;
-  serviceOrderNumber: string;
+  serviceOrderNumber: string | null;
   serviceDate: string;
-  serviceType: ServiceOrder["serviceType"];
+  serviceType: ServiceOrder["serviceType"] | null;
   description: string;
   amount: number;
   paidAt: string;
@@ -58,10 +59,12 @@ export type FinanceEntryInput = Omit<
   | "counterparty"
   | "serviceOrder"
   | "serviceOrderId"
+  | "serviceDate"
 > & {
   counterparty?: string;
   serviceOrder?: string | null;
   serviceOrderId?: string | null;
+  serviceDate?: string | null;
   materials?: Array<{ itemId: string; quantity: number }>;
 };
 
@@ -232,6 +235,12 @@ export const operationsApi = {
     return apiRequest<void>(`/client/financial-entries/${id}/status`, {
       method: "PATCH",
       ...jsonBody({ status }),
+    });
+  },
+  updateFinancialEntryServiceDate(id: string, serviceDate: string) {
+    return apiRequest<void>(`/client/financial-entries/${id}/service-date`, {
+      method: "PATCH",
+      ...jsonBody({ serviceDate }),
     });
   },
   async getServiceOrders() {

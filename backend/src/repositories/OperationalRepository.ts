@@ -30,6 +30,12 @@ export interface OperationalRepository {
     status: "pending" | "paid",
     serviceHistory?: CustomerServiceHistory,
   ): Promise<void>;
+  updateFinancialEntryServiceDate(
+    companyId: string,
+    entryId: string,
+    serviceDate: string,
+    serviceHistory?: CustomerServiceHistory,
+  ): Promise<void>;
   listCustomerServiceHistory(
     companyId: string,
     customerId: string,

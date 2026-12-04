@@ -657,6 +657,31 @@ export class PostgresRepository implements ApplicationRepository {
     });
   }
 
+  async updateFinancialEntryServiceDate(
+    companyId: string,
+    entryId: string,
+    serviceDate: string,
+    serviceHistory?: CustomerServiceHistory,
+  ) {
+    const pool = await this.tenantPool(companyId);
+    await withTransaction(pool, async (client) => {
+      const result = await client.query(
+        "UPDATE financial_entries SET service_date = $2 WHERE id = $1",
+        [entryId, serviceDate],
+      );
+      if (result.rowCount === 0) {
+        throw new AppError(
+          404,
+          "FINANCIAL_ENTRY_NOT_FOUND",
+          "Lançamento financeiro não encontrado.",
+        );
+      }
+      if (serviceHistory) {
+        await insertCustomerServiceHistory(client, serviceHistory);
+      }
+    });
+  }
+
   async listCustomerServiceHistory(companyId: string, customerId: string) {
     const pool = await this.tenantPool(companyId);
     const result = await pool.query<CustomerServiceHistoryRow>(
@@ -1103,6 +1128,7 @@ type FinancialEntryRow = TenantRow & {
   status: string;
   amount: string | number;
   due_date: Date | string;
+  service_date: Date | string | null;
   payment_method: string | null;
   service_order: string | null;
 };
@@ -1160,11 +1186,11 @@ type ServiceOrderMaterialRow = TenantRow & {
 
 type CustomerServiceHistoryRow = QueryResultRow & {
   financial_entry_id: string;
-  service_order_id: string;
+  service_order_id: string | null;
   customer_id: string;
-  service_order_number: string;
+  service_order_number: string | null;
   service_date: Date | string;
-  service_type: string;
+  service_type: string | null;
   description: string;
   amount: string | number;
   paid_at: Date | string;
@@ -1257,6 +1283,7 @@ function mapFinancialEntry(
     status: row.status as FinancialEntry["status"],
     amount: Number(row.amount),
     dueDate: toDateKey(row.due_date),
+    serviceDate: row.service_date === null ? null : toDateKey(row.service_date),
     paymentMethod: row.payment_method as FinancialEntry["paymentMethod"],
     serviceOrder: row.service_order,
     createdAt: toTimestamp(row.created_at),
@@ -1274,7 +1301,8 @@ function mapCustomerServiceHistory(
     customerId: row.customer_id,
     serviceOrderNumber: row.service_order_number,
     serviceDate: toDateKey(row.service_date),
-    serviceType: row.service_type as CustomerServiceHistory["serviceType"],
+    serviceType:
+      row.service_type as CustomerServiceHistory["serviceType"],
     description: row.description,
     amount: Number(row.amount),
     paidAt: toTimestamp(row.paid_at),
@@ -1446,8 +1474,9 @@ async function insertFinancialEntry(
   await executor.query(
     `INSERT INTO financial_entries (
       id, customer_id, counterparty, description, kind, category, status,
-      amount, due_date, payment_method, service_order, service_order_id, created_at
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      amount, due_date, service_date, payment_method, service_order,
+      service_order_id, created_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
     ${ignoreConflict ? "ON CONFLICT (id) DO NOTHING" : ""}`,
     [
       entry.id,
@@ -1459,6 +1488,7 @@ async function insertFinancialEntry(
       entry.status,
       entry.amount,
       entry.dueDate,
+      entry.serviceDate,
       entry.paymentMethod,
       entry.serviceOrder,
       entry.serviceOrderId,

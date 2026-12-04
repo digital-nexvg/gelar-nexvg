@@ -82,6 +82,7 @@ export const financialEntrySchema = z.object({
   status: z.enum(["pending", "paid"]),
   amount: z.number().positive().max(1_000_000_000),
   dueDate: dateSchema,
+  serviceDate: dateSchema.nullable().default(null),
   paymentMethod: z.enum(["pix", "cash", "card", "transfer", "boleto"]).nullable(),
   serviceOrder: z.string().max(40).nullable(),
   createdAt: z.string().datetime(),
@@ -95,6 +96,7 @@ export const createFinancialEntrySchema = z.object({
   category: z.enum(["service", "parts", "transport", "utilities", "other"]),
   amount: z.number().positive().max(1_000_000_000),
   dueDate: dateSchema,
+  serviceDate: dateSchema.nullable().optional().default(null),
   paymentMethod: z.enum(["pix", "cash", "card", "transfer", "boleto"]).nullable().optional(),
   serviceOrder: z.string().trim().max(40).optional().default(""),
   serviceOrderId: uuidSchema.nullable().optional().default(null),
@@ -118,6 +120,22 @@ export const createFinancialEntrySchema = z.object({
     message: "Vincule uma ordem de serviço para registrar materiais utilizados.",
   },
 );
+
+export const createAutomotiveFinancialEntrySchema =
+  createFinancialEntrySchema.refine(
+    (value) =>
+      value.kind !== "income" ||
+      value.category !== "service" ||
+      typeof value.serviceDate === "string",
+    {
+      path: ["serviceDate"],
+      message: "Informe a data do serviço para registrar o histórico.",
+    },
+  );
+
+export const updateFinancialEntryServiceDateSchema = z.object({
+  serviceDate: dateSchema,
+}).strict();
 
 export const updateFinancialStatusSchema = z.object({
   status: z.enum(["pending", "paid"]),
@@ -275,11 +293,11 @@ export const serviceOrderMaterialSchema = z.object({
 export const customerServiceHistorySchema = z.object({
   companyId: uuidSchema,
   financialEntryId: uuidSchema,
-  serviceOrderId: uuidSchema,
+  serviceOrderId: uuidSchema.nullable(),
   customerId: uuidSchema,
-  serviceOrderNumber: z.string().min(1).max(40),
+  serviceOrderNumber: z.string().min(1).max(40).nullable(),
   serviceDate: dateSchema,
-  serviceType: serviceOrderTypeSchema,
+  serviceType: serviceOrderTypeSchema.nullable(),
   description: z.string().min(2).max(160),
   amount: z.number().positive().max(1_000_000_000),
   paidAt: z.string().datetime(),

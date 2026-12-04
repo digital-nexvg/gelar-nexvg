@@ -266,6 +266,58 @@
   color: #98a7af;
 }
 
+.customer-picker {
+  position: relative;
+}
+
+.customer-picker__results {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  left: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  border: 1px solid #dce5e9;
+  border-radius: 0.55rem;
+  background: #fff;
+  box-shadow: 0 0.6rem 1.5rem rgb(18 52 66 / 14%);
+}
+
+.customer-picker__results ul {
+  display: grid;
+  margin: 0;
+  padding: 0.3rem;
+  list-style: none;
+}
+
+.customer-picker__results button {
+  width: 100%;
+  padding: 0.65rem 0.7rem;
+  border: 0;
+  border-radius: 0.4rem;
+  color: #344a59;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: left;
+}
+
+.customer-picker__results button:hover,
+.customer-picker__results button:focus-visible {
+  outline: none;
+  color: var(--company-accent-dark);
+  background: var(--company-accent-soft);
+}
+
+.customer-picker__results p {
+  margin: 0;
+  padding: 0.75rem;
+  color: #71838e;
+  font-size: 0.72rem;
+}
+
 .registration-form__feedback {
   grid-column: 1 / -1;
   margin: 0;

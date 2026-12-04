@@ -640,6 +640,40 @@
   opacity: 0.65;
 }
 
+.finance-service-date {
+  display: grid;
+  min-width: 10rem;
+  justify-items: start;
+  gap: 0.35rem;
+}
+
+.finance-service-date label {
+  display: grid;
+  gap: 0.2rem;
+  color: #647782;
+  font-size: 0.65rem;
+}
+
+.finance-service-date input {
+  min-height: 2rem;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid #dce5e9;
+  border-radius: 0.4rem;
+  color: #344a59;
+  font: inherit;
+  font-size: 0.7rem;
+}
+
+.finance-service-date__cancel {
+  padding: 0;
+  border: 0;
+  color: #71838e;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.65rem;
+}
+
 .panel__footnote {
   margin: 0;
   padding: 0.8rem 1.25rem;

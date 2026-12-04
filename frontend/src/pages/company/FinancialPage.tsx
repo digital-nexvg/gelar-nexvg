@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
+import { useOutletContext } from "react-router-dom";
 import { MetricCard } from "../../components/MetricCard";
 import { PageHeader } from "../../components/PageHeader";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { StatusBadge, type StatusValue } from "../../components/StatusBadge";
-import { ApiError } from "../../services/api";
+import { ApiError, type CompanySessionUser } from "../../services/api";
 import {
   operationsApi,
   type DashboardSummary,
@@ -38,11 +39,15 @@ function formatDate(value: string) {
 }
 
 export function FinancialPage() {
+  const sessionUser = useOutletContext<CompanySessionUser>();
+  const isAutomotive = sessionUser.company.segment === "automotive";
   const [activeView, setActiveView] = useState<FinanceView>("receivables");
   const [entries, setEntries] = useState<FinanceEntry[]>([]);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [editingServiceDateId, setEditingServiceDateId] = useState<string | null>(null);
+  const [serviceDateDrafts, setServiceDateDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
 
   const loadData = useCallback(async () => {
@@ -79,6 +84,31 @@ export function FinancialPage() {
     setError("");
     try {
       await operationsApi.updateFinancialEntryStatus(entryId, "paid");
+      await loadData();
+    } catch (requestError) {
+      setError(getErrorMessage(requestError));
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
+  async function saveServiceDate(entryId: string) {
+    const serviceDate = serviceDateDrafts[entryId];
+    if (!serviceDate) {
+      setError("Informe a data do serviço para adicionar ao histórico.");
+      return;
+    }
+
+    setUpdatingId(entryId);
+    setError("");
+    try {
+      await operationsApi.updateFinancialEntryServiceDate(entryId, serviceDate);
+      setEditingServiceDateId(null);
+      setServiceDateDrafts((drafts) => {
+        const nextDrafts = { ...drafts };
+        delete nextDrafts[entryId];
+        return nextDrafts;
+      });
       await loadData();
     } catch (requestError) {
       setError(getErrorMessage(requestError));
@@ -159,7 +189,7 @@ export function FinancialPage() {
                 {activeView === "cashflow" ? (
                   <th scope="col">Movimento</th>
                 ) : null}
-                <th scope="col">Ordem de serviço</th>
+                <th scope="col">{isAutomotive ? "OS / histórico" : "Ordem de serviço"}</th>
                 <th scope="col">Situação</th>
                 <th scope="col" className="data-table__numeric">
                   Valor
@@ -184,6 +214,72 @@ export function FinancialPage() {
                   <td>
                     {entry.serviceOrder ? (
                       <span className="os-reference">{entry.serviceOrder}</span>
+                    ) : isAutomotive &&
+                      entry.kind === "income" &&
+                      entry.category === "service" &&
+                      entry.status === "paid" &&
+                      !entry.serviceOrderId &&
+                      !entry.serviceOrder &&
+                      !entry.serviceDate ? (
+                      <div className="finance-service-date">
+                        {editingServiceDateId === entry.id ? (
+                          <>
+                            <label>
+                              <span>Data do serviço</span>
+                              <input
+                                aria-label={`Data do serviço: ${entry.description}`}
+                                onChange={(event) =>
+                                  setServiceDateDrafts((drafts) => ({
+                                    ...drafts,
+                                    [entry.id]: event.target.value,
+                                  }))
+                                }
+                                type="date"
+                                value={serviceDateDrafts[entry.id] ?? ""}
+                              />
+                            </label>
+                            <button
+                              className="finance-mark-paid"
+                              disabled={
+                                updatingId === entry.id ||
+                                !serviceDateDrafts[entry.id]
+                              }
+                              onClick={() => void saveServiceDate(entry.id)}
+                              type="button"
+                            >
+                              {updatingId === entry.id
+                                ? "Salvando..."
+                                : "Adicionar ao histórico"}
+                            </button>
+                            <button
+                              className="finance-service-date__cancel"
+                              onClick={() => {
+                                setEditingServiceDateId(null);
+                                setServiceDateDrafts((drafts) => {
+                                  const nextDrafts = { ...drafts };
+                                  delete nextDrafts[entry.id];
+                                  return nextDrafts;
+                                });
+                              }}
+                              type="button"
+                            >
+                              Cancelar
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            className="finance-mark-paid"
+                            onClick={() => setEditingServiceDateId(entry.id)}
+                            type="button"
+                          >
+                            Adicionar ao histórico
+                          </button>
+                        )}
+                      </div>
+                    ) : entry.serviceDate ? (
+                      <span className="table-muted">
+                        {formatDate(entry.serviceDate)}
+                      </span>
                     ) : (
                       <span className="table-muted">—</span>
                     )}

@@ -254,6 +254,15 @@ const tenantMigrations: Migration[] = [
        ON customer_service_history (customer_id, service_date DESC)`,
     ],
   },
+  {
+    version: "006_optional_service_order_history",
+    statements: [
+      "ALTER TABLE financial_entries ADD COLUMN service_date date",
+      "ALTER TABLE customer_service_history ALTER COLUMN service_order_id DROP NOT NULL",
+      "ALTER TABLE customer_service_history ALTER COLUMN service_order_number DROP NOT NULL",
+      "ALTER TABLE customer_service_history ALTER COLUMN service_type DROP NOT NULL",
+    ],
+  },
 ];
 
 export async function applyControlPlaneMigrations(pool: Pool) {

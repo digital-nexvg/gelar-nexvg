@@ -99,6 +99,7 @@ export class OperationalService {
       status: "pending",
       amount: input.amount,
       dueDate: input.dueDate,
+      serviceDate: input.serviceDate,
       paymentMethod: input.paymentMethod ?? null,
       serviceOrder: (serviceOrder?.number ?? input.serviceOrder) || null,
       createdAt: new Date().toISOString(),
@@ -166,19 +167,8 @@ export class OperationalService {
             candidate.customerId === entry.customerId,
         );
       }
-      if (order) {
-        serviceHistory = {
-          companyId,
-          financialEntryId: entry.id,
-          serviceOrderId: order.id,
-          customerId: entry.customerId,
-          serviceOrderNumber: order.number,
-          serviceDate: order.date,
-          serviceType: order.serviceType,
-          description: entry.description,
-          amount: entry.amount,
-          paidAt: new Date().toISOString(),
-        };
+      if (order || (entry.category === "service" && entry.serviceDate)) {
+        serviceHistory = createCustomerServiceHistory(entry, order);
       }
     }
 
@@ -186,6 +176,58 @@ export class OperationalService {
       companyId,
       entryId,
       status,
+      serviceHistory,
+    );
+  }
+
+  async updateFinancialEntryServiceDate(
+    companyId: string,
+    entryId: string,
+    serviceDate: string,
+  ) {
+    const entry = await this.repository.findFinancialEntry(companyId, entryId);
+    if (!entry) {
+      throw new AppError(
+        404,
+        "FINANCIAL_ENTRY_NOT_FOUND",
+        "Lançamento financeiro não encontrado.",
+      );
+    }
+    if (
+      entry.kind !== "income" ||
+      entry.category !== "service" ||
+      !entry.customerId
+    ) {
+      throw new AppError(
+        400,
+        "FINANCIAL_ENTRY_NOT_SERVICE",
+        "A data do serviço só pode ser informada em receitas de clientes.",
+      );
+    }
+
+    let order: ServiceOrder | undefined;
+    if (entry.serviceOrderId) {
+      order = await this.repository.findServiceOrder(
+        companyId,
+        entry.serviceOrderId,
+      );
+    } else if (entry.serviceOrder) {
+      order = (await this.repository.listServiceOrders(companyId)).find(
+        (candidate) =>
+          candidate.number === entry.serviceOrder &&
+          candidate.customerId === entry.customerId,
+      );
+    }
+
+    const updatedEntry = { ...entry, serviceDate };
+    const serviceHistory =
+      entry.status === "paid"
+        ? createCustomerServiceHistory(updatedEntry, order)
+        : undefined;
+    return this.repository.updateFinancialEntryServiceDate(
+      companyId,
+      entry.id,
+      serviceDate,
       serviceHistory,
     );
   }
@@ -405,6 +447,32 @@ export class OperationalService {
       ).length,
     };
   }
+}
+
+function createCustomerServiceHistory(
+  entry: FinancialEntry,
+  order?: ServiceOrder,
+): CustomerServiceHistory {
+  const serviceDate = entry.serviceDate ?? order?.date;
+  if (!entry.customerId || !serviceDate) {
+    throw new AppError(
+      400,
+      "SERVICE_DATE_REQUIRED",
+      "Informe a data do serviço para registrar o histórico.",
+    );
+  }
+  return {
+    companyId: entry.companyId,
+    financialEntryId: entry.id,
+    serviceOrderId: order?.id ?? null,
+    customerId: entry.customerId,
+    serviceOrderNumber: order?.number ?? null,
+    serviceDate,
+    serviceType: order?.serviceType ?? null,
+    description: entry.description,
+    amount: entry.amount,
+    paidAt: new Date().toISOString(),
+  };
 }
 
 function sumAmounts(entries: Array<{ amount: number }>) {
