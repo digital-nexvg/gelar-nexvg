@@ -53,10 +53,12 @@ function AppointmentCard({
   appointment,
   showDate = false,
   isAutomotive = false,
+  isAesthetics = false,
 }: {
   appointment: Appointment;
   showDate?: boolean;
   isAutomotive?: boolean;
+  isAesthetics?: boolean;
 }) {
   return (
     <article className="appointment-card">
@@ -75,9 +77,16 @@ function AppointmentCard({
         </div>
         <p>{appointment.service}</p>
         <div className="appointment-card__details">
-          <span>{appointment.address}</span>
           <span>
-            {isAutomotive ? "Responsável" : "Técnico"}:{" "}
+            {isAesthetics ? "Sala/unidade: " : ""}
+            {appointment.address}
+          </span>
+          <span>
+            {isAesthetics
+              ? "Profissional responsável"
+              : isAutomotive
+                ? "Responsável"
+                : "Técnico"}:{" "}
             {appointment.technician}
           </span>
           {appointment.recurrence !== "none" ? (
@@ -93,6 +102,7 @@ function AppointmentCard({
 export function SchedulePage() {
   const sessionUser = useOutletContext<CompanySessionUser>();
   const isAutomotive = sessionUser.company.segment === "automotive";
+  const isAesthetics = sessionUser.company.segment === "aesthetics";
   const [activeView, setActiveView] = useState<ScheduleView>("upcoming");
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -185,11 +195,25 @@ export function SchedulePage() {
   return (
     <div className="module-page">
       <PageHeader
-        eyebrow={isAutomotive ? "Agenda da loja" : "Rotina da equipe"}
-        title={isAutomotive ? "Agenda de serviços" : "Agendamentos"}
+        eyebrow={
+          isAesthetics
+            ? "Agenda da clínica"
+            : isAutomotive
+              ? "Agenda da loja"
+              : "Rotina da equipe"
+        }
+        title={
+          isAesthetics
+            ? "Agenda"
+            : isAutomotive
+              ? "Agenda de serviços"
+              : "Agendamentos"
+        }
         description={
           isAutomotive
             ? "Organize instalações, aplicações de insulfilm e trocas de vidros."
+            : isAesthetics
+              ? "Organize os horários da clínica e acompanhe os próximos procedimentos."
             : "Acompanhe os próximos atendimentos ou filtre por dia e semana."
         }
         actions={
@@ -206,17 +230,19 @@ export function SchedulePage() {
           <div>
             <h2>
               {activeView === "upcoming"
-                ? "Próximos atendimentos"
+                ? isAesthetics
+                  ? "Próximos procedimentos"
+                  : "Próximos atendimentos"
                 : activeView === "day"
                   ? formatLongDate(today)
                   : `Semana de ${formatShortDate(weekDays[0].date)} a ${formatShortDate(weekDays[6].date)}`}
             </h2>
             <p>
               {activeView === "upcoming"
-                ? `${upcomingAppointments.length} atendimentos futuros`
+                ? `${upcomingAppointments.length} ${isAesthetics ? "procedimentos" : "atendimentos"} futuros`
                 : activeView === "day"
-                  ? `${todayAppointments.length} atendimentos na agenda de hoje`
-                  : `${weekAppointments.length} atendimentos nesta semana`}
+                  ? `${todayAppointments.length} ${isAesthetics ? "procedimentos" : "atendimentos"} na agenda de hoje`
+                  : `${weekAppointments.length} ${isAesthetics ? "procedimentos" : "atendimentos"} nesta semana`}
             </p>
           </div>
           <span className="schedule-panel__timezone">Horário local</span>
@@ -231,13 +257,18 @@ export function SchedulePage() {
                 <AppointmentCard
                   appointment={appointment}
                   isAutomotive={isAutomotive}
+                  isAesthetics={isAesthetics}
                   key={appointment.id}
                   showDate
                 />
               ))}
             </div>
           ) : (
-            <p className="table-empty">Nenhum agendamento futuro encontrado.</p>
+            <p className="table-empty">
+              {isAesthetics
+                ? "Nenhum procedimento futuro encontrado."
+                : "Nenhum agendamento futuro encontrado."}
+            </p>
           )
         ) : null}
         {!loading && !error && activeView === "day" ? (
@@ -247,12 +278,17 @@ export function SchedulePage() {
                 <AppointmentCard
                   appointment={appointment}
                   isAutomotive={isAutomotive}
+                  isAesthetics={isAesthetics}
                   key={appointment.id}
                 />
               ))}
             </div>
           ) : (
-            <p className="table-empty">Nenhum atendimento agendado para hoje.</p>
+            <p className="table-empty">
+              {isAesthetics
+                ? "Nenhum procedimento agendado para hoje."
+                : "Nenhum atendimento agendado para hoje."}
+            </p>
           )
         ) : null}
         {!loading && !error && activeView === "week" ? (
@@ -279,6 +315,7 @@ export function SchedulePage() {
                           <strong>{appointment.customerName}</strong>
                           <span>{appointment.service}</span>
                           <span className="week-event__technician">
+                            {isAesthetics ? "Profissional: " : ""}
                             {appointment.technician}
                           </span>
                           {appointment.recurrence !== "none" ? (
@@ -288,7 +325,9 @@ export function SchedulePage() {
                         </article>
                       ))}
                       {dayAppointments.length === 0 ? (
-                        <span className="week-column__empty">Sem atendimentos</span>
+                        <span className="week-column__empty">
+                          {isAesthetics ? "Sem procedimentos" : "Sem atendimentos"}
+                        </span>
                       ) : null}
                     </div>
                   </section>

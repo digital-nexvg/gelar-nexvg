@@ -11,7 +11,11 @@ import {
 } from "./operations.js";
 
 export const accountStatusSchema = z.enum(["active", "blocked"]);
-export const companySegmentSchema = z.enum(["climatization", "automotive"]);
+export const companySegmentSchema = z.enum([
+  "climatization",
+  "automotive",
+  "aesthetics",
+]);
 
 export const adminAccountSchema = z.object({
   id: z.string().uuid(),

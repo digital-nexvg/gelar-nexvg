@@ -442,6 +442,62 @@ describe("authentication and company access", () => {
     expect(unchangedInventory.body.items[0].quantity).toBe(18);
   });
 
+  it("creates an aesthetics clinic and records procedures with the shared backend", async () => {
+    await adminAgent
+      .post("/api/v1/admin/auth/login")
+      .send({ login: "nexvg-admin", password: initialAdminPassword })
+      .expect(200);
+
+    const created = await adminAgent
+      .post("/api/v1/admin/companies")
+      .send({
+        companyName: "Clínica Bela",
+        email: "contato@clinicabela.test",
+        login: "clinica-bela",
+        temporaryPassword: temporaryClientPassword,
+        segment: "aesthetics",
+      })
+      .expect(201);
+    expect(created.body.company.segment).toBe("aesthetics");
+
+    const clientAgent = request.agent(app);
+    const login = await clientAgent
+      .post("/api/v1/client/auth/login")
+      .send({ login: "clinica-bela", password: temporaryClientPassword })
+      .expect(200);
+    expect(login.body.user.company.segment).toBe("aesthetics");
+    await clientAgent
+      .post("/api/v1/client/auth/change-password")
+      .send({
+        currentPassword: temporaryClientPassword,
+        newPassword: permanentClientPassword,
+      })
+      .expect(200);
+
+    const customer = await clientAgent
+      .post("/api/v1/client/customers")
+      .send({ name: "Cliente da clínica" })
+      .expect(201);
+    const procedure = await clientAgent
+      .post("/api/v1/client/service-orders")
+      .send({
+        customerId: customer.body.customer.id,
+        serviceType: "skin_cleansing",
+      })
+      .expect(201);
+
+    expect(procedure.body.order).toMatchObject({
+      customerId: customer.body.customer.id,
+      serviceType: "skin_cleansing",
+      priority: "normal",
+      phone: "",
+      equipment: "",
+      address: "",
+      problem: "",
+      status: "open",
+    });
+  });
+
   it("does not allow a client session to use administrative endpoints", async () => {
     await adminAgent
       .post("/api/v1/admin/auth/login")

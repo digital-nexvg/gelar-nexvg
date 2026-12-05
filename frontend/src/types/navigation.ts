@@ -66,6 +66,40 @@ export const REGISTRATION_OPTIONS = [
 ] as const;
 
 export function getRegistrationOptions(segment: CompanySegment) {
+  if (segment === "aesthetics") {
+    return REGISTRATION_OPTIONS.map((option) => {
+      if (option.formType === "customer") {
+        return {
+          ...option,
+          label: "Clientes",
+          description: "Cadastre clientes e mantenha seus contatos organizados.",
+        };
+      }
+      if (option.formType === "serviceOrder") {
+        return {
+          ...option,
+          label: "Procedimentos",
+          description: "Registre procedimentos e acompanhe cada atendimento.",
+        };
+      }
+      if (option.formType === "appointment") {
+        return {
+          ...option,
+          label: "Agendamento",
+          description: "Organize os horários da clínica e da equipe.",
+        };
+      }
+      if (option.formType === "inventory") {
+        return {
+          ...option,
+          label: "Produtos e insumos",
+          description: "Controle produtos, materiais e níveis de reposição.",
+        };
+      }
+      return option;
+    });
+  }
+
   if (segment !== "automotive") {
     return REGISTRATION_OPTIONS;
   }

@@ -86,7 +86,13 @@ export type ServiceOrder = {
     | "alarm_lock_installation"
     | "hitch_cover_installation"
     | "power_window_installation"
-    | "other_automotive";
+    | "other_automotive"
+    | "skin_cleansing"
+    | "facial_treatment"
+    | "body_treatment"
+    | "massage"
+    | "hair_removal"
+    | "other_aesthetic";
   equipment: string;
   address: string;
   date: string;

@@ -21,6 +21,12 @@ const serviceOrderTypeSchema = z.enum([
   "hitch_cover_installation",
   "power_window_installation",
   "other_automotive",
+  "skin_cleansing",
+  "facial_treatment",
+  "body_treatment",
+  "massage",
+  "hair_removal",
+  "other_aesthetic",
 ]);
 const serviceOrderPrioritySchema = z.enum(["normal", "high", "urgent"]);
 
@@ -187,6 +193,20 @@ export const createAutomotiveServiceOrderSchema = z.object({
   address: z.string().trim().max(200).optional().default(""),
   date: dateSchema.optional(),
   priority: serviceOrderPrioritySchema,
+  problem: z.string().trim().max(2000).optional().default(""),
+}).strict().transform((value) => ({
+  ...value,
+  date: value.date ?? new Date().toISOString().slice(0, 10),
+}));
+
+export const createAestheticServiceOrderSchema = z.object({
+  customerId: uuidSchema,
+  phone: z.string().trim().max(30).optional().default(""),
+  serviceType: serviceOrderTypeSchema,
+  equipment: z.string().trim().max(120).optional().default(""),
+  address: z.string().trim().max(200).optional().default(""),
+  date: dateSchema.optional(),
+  priority: serviceOrderPrioritySchema.optional().default("normal"),
   problem: z.string().trim().max(2000).optional().default(""),
 }).strict().transform((value) => ({
   ...value,

@@ -41,6 +41,7 @@ function formatDate(value: string) {
 export function FinancialPage() {
   const sessionUser = useOutletContext<CompanySessionUser>();
   const isAutomotive = sessionUser.company.segment === "automotive";
+  const isAesthetics = sessionUser.company.segment === "aesthetics";
   const [activeView, setActiveView] = useState<FinanceView>("receivables");
   const [entries, setEntries] = useState<FinanceEntry[]>([]);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -189,7 +190,13 @@ export function FinancialPage() {
                 {activeView === "cashflow" ? (
                   <th scope="col">Movimento</th>
                 ) : null}
-                <th scope="col">{isAutomotive ? "OS / histórico" : "Ordem de serviço"}</th>
+                <th scope="col">
+                  {isAesthetics
+                    ? "Procedimento vinculado"
+                    : isAutomotive
+                      ? "OS / histórico"
+                      : "Ordem de serviço"}
+                </th>
                 <th scope="col">Situação</th>
                 <th scope="col" className="data-table__numeric">
                   Valor

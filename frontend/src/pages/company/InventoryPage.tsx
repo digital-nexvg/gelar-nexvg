@@ -18,6 +18,11 @@ const inventoryOptions = [
   { value: "movements", label: "Movimentações" },
 ] as const;
 
+const aestheticsInventoryOptions = [
+  { value: "items", label: "Produtos e insumos" },
+  { value: "movements", label: "Movimentações" },
+] as const;
+
 const categoryLabels: Record<InventoryItem["category"], string> = {
   refrigerant: "Refrigerante",
   electrical: "Elétrica",
@@ -57,6 +62,7 @@ function formatDate(value: string) {
 export function InventoryPage() {
   const sessionUser = useOutletContext<CompanySessionUser>();
   const isAutomotive = sessionUser.company.segment === "automotive";
+  const isAesthetics = sessionUser.company.segment === "aesthetics";
   const [activeView, setActiveView] = useState<InventoryView>("items");
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [movements, setMovements] = useState<InventoryMovement[]>([]);
@@ -118,17 +124,33 @@ export function InventoryPage() {
   return (
     <div className="module-page">
       <PageHeader
-        eyebrow={isAutomotive ? "Peças e reposição" : "Materiais e reposição"}
-        title={isAutomotive ? "Peças e estoque" : "Estoque"}
+        eyebrow={
+          isAesthetics
+            ? "Controle de produtos"
+            : isAutomotive
+              ? "Peças e reposição"
+              : "Materiais e reposição"
+        }
+        title={
+          isAesthetics
+            ? "Produtos e insumos"
+            : isAutomotive
+              ? "Peças e estoque"
+              : "Estoque"
+        }
         description={
           isAutomotive
             ? "Consulte peças, acessórios e materiais de instalação."
-            : "Consulte saldos e registre entradas e saídas de materiais."
+            : isAesthetics
+              ? "Consulte produtos, insumos e quantidades disponíveis na clínica."
+              : "Consulte saldos e registre entradas e saídas de materiais."
         }
         actions={
           <SegmentedControl
-            label="Visualização do estoque"
-            options={inventoryOptions}
+            label={isAesthetics ? "Visualização dos produtos" : "Visualização do estoque"}
+            options={
+              isAesthetics ? aestheticsInventoryOptions : inventoryOptions
+            }
             value={activeView}
             onChange={setActiveView}
           />
@@ -137,11 +159,13 @@ export function InventoryPage() {
 
       <section className="metrics-grid" aria-label="Resumo do estoque">
         <MetricCard
-          label="Itens cadastrados"
+          label={isAesthetics ? "Produtos cadastrados" : "Itens cadastrados"}
           value={String(items.length).padStart(2, "0")}
           detail={
             isAutomotive
               ? "Peças, acessórios e insumos"
+              : isAesthetics
+                ? "Produtos e materiais para procedimentos"
               : "Peças, componentes e insumos"
           }
           tone="blue"
@@ -173,7 +197,7 @@ export function InventoryPage() {
             onSubmit={(event) => void handleMovementSubmit(event)}
           >
             <label>
-              <span>Material</span>
+              <span>{isAesthetics ? "Produto ou insumo" : "Material"}</span>
               <select name="itemId" required defaultValue="">
                 <option value="" disabled>Selecione um item</option>
                 {items.map((item) => (
@@ -194,7 +218,14 @@ export function InventoryPage() {
             </label>
             <label>
               <span>Referência</span>
-              <input maxLength={160} name="reference" placeholder="Nota fiscal, OS..." required />
+              <input
+                maxLength={160}
+                name="reference"
+                placeholder={
+                  isAesthetics ? "Compra, procedimento..." : "Nota fiscal, OS..."
+                }
+                required
+              />
             </label>
             <button disabled={saving} type="submit">
               {saving ? "Salvando..." : "Registrar"}
@@ -207,16 +238,24 @@ export function InventoryPage() {
         <div className="panel__heading">
           <div>
             <h2 id="inventory-title">
-              {activeView === "items" ? "Materiais cadastrados" : "Histórico de movimentações"}
+              {activeView === "items"
+                ? isAesthetics
+                  ? "Produtos e insumos cadastrados"
+                  : "Materiais cadastrados"
+                : "Histórico de movimentações"}
             </h2>
             <p>
               {activeView === "items"
-                ? "O destaque indica materiais no nível mínimo ou abaixo dele."
+                ? isAesthetics
+                  ? "O destaque indica produtos ou insumos no nível mínimo ou abaixo dele."
+                  : "O destaque indica materiais no nível mínimo ou abaixo dele."
                 : "Entradas e saídas registradas no estoque."}
             </p>
           </div>
           <span className="panel__count">
-            {activeView === "items" ? `${items.length} itens` : `${movements.length} registros`}
+            {activeView === "items"
+              ? `${items.length} ${isAesthetics ? "produtos" : "itens"}`
+              : `${movements.length} registros`}
           </span>
         </div>
         {error ? <p className="module-request-error" role="alert">{error}</p> : null}
@@ -225,7 +264,9 @@ export function InventoryPage() {
             <table className="data-table inventory-table">
               <thead>
                 <tr>
-                  <th scope="col">Peça / insumo</th>
+                  <th scope="col">
+                    {isAesthetics ? "Produto / insumo" : "Peça / insumo"}
+                  </th>
                   <th scope="col">Categoria</th>
                   <th scope="col">Disponível</th>
                   <th scope="col">Custo unitário</th>
@@ -242,7 +283,11 @@ export function InventoryPage() {
                       className={status === "Baixo" ? "inventory-row--low" : ""}
                     >
                       <td className="table-primary">{item.name}</td>
-                      <td>{categoryLabels[item.category]}</td>
+                      <td>
+                        {isAesthetics && item.category === "other"
+                          ? "Produtos e insumos"
+                          : categoryLabels[item.category]}
+                      </td>
                       <td className="inventory-quantity">
                         <strong>{item.quantity}</strong>
                         <span>{unitLabels[item.unit]}</span>
@@ -259,7 +304,13 @@ export function InventoryPage() {
                   <tr><td className="table-empty" colSpan={6}>Carregando estoque...</td></tr>
                 ) : null}
                 {!loading && items.length === 0 ? (
-                  <tr><td className="table-empty" colSpan={6}>Nenhum material cadastrado.</td></tr>
+                  <tr>
+                    <td className="table-empty" colSpan={6}>
+                      {isAesthetics
+                        ? "Nenhum produto ou insumo cadastrado."
+                        : "Nenhum material cadastrado."}
+                    </td>
+                  </tr>
                 ) : null}
               </tbody>
             </table>
@@ -268,7 +319,9 @@ export function InventoryPage() {
               <thead>
                 <tr>
                   <th scope="col">Data e hora</th>
-                  <th scope="col">Peça / insumo</th>
+                  <th scope="col">
+                    {isAesthetics ? "Produto / insumo" : "Peça / insumo"}
+                  </th>
                   <th scope="col">Movimento</th>
                   <th scope="col">Quantidade</th>
                   <th scope="col">Referência</th>

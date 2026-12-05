@@ -6,6 +6,7 @@ export type StatusValue =
   | "Agendada"
   | "Em execução"
   | "Aguardando peças"
+  | "Aguardando insumos"
   | "Concluída"
   | "Cancelada"
   | "Confirmado"
@@ -22,6 +23,7 @@ const statusClassNames: Record<StatusValue, string> = {
   Agendada: "scheduled",
   "Em execução": "progress",
   "Aguardando peças": "waiting",
+  "Aguardando insumos": "waiting",
   Concluída: "completed",
   Cancelada: "cancelled",
   Confirmado: "confirmed",

@@ -77,6 +77,15 @@ const controlPlaneMigrations: Migration[] = [
        CHECK (segment IN ('climatization', 'automotive'))`,
     ],
   },
+  {
+    version: "004_aesthetics_company_segment",
+    statements: [
+      "ALTER TABLE companies DROP CONSTRAINT companies_segment_check",
+      `ALTER TABLE companies
+       ADD CONSTRAINT companies_segment_check
+       CHECK (segment IN ('climatization', 'automotive', 'aesthetics'))`,
+    ],
+  },
 ];
 
 const tenantMigrations: Migration[] = [
@@ -261,6 +270,24 @@ const tenantMigrations: Migration[] = [
       "ALTER TABLE customer_service_history ALTER COLUMN service_order_id DROP NOT NULL",
       "ALTER TABLE customer_service_history ALTER COLUMN service_order_number DROP NOT NULL",
       "ALTER TABLE customer_service_history ALTER COLUMN service_type DROP NOT NULL",
+    ],
+  },
+  {
+    version: "007_aesthetic_procedure_types",
+    statements: [
+      `ALTER TABLE service_orders
+       DROP CONSTRAINT service_orders_service_type_check`,
+      `ALTER TABLE service_orders
+       ADD CONSTRAINT service_orders_service_type_check CHECK (
+         service_type IN (
+           'installation', 'preventive', 'corrective', 'cleaning', 'repair',
+           'window_film', 'windshield_replacement', 'multimedia_installation',
+           'alarm_lock_installation', 'hitch_cover_installation',
+           'power_window_installation', 'other_automotive',
+           'skin_cleansing', 'facial_treatment', 'body_treatment',
+           'massage', 'hair_removal', 'other_aesthetic'
+         )
+       )`,
     ],
   },
 ];

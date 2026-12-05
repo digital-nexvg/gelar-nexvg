@@ -7,6 +7,7 @@ import { getRegistrationOptions } from "../../types/navigation";
 export function RegistrationCatalogPage() {
   const sessionUser = useOutletContext<CompanySessionUser>();
   const isAutomotive = sessionUser.company.segment === "automotive";
+  const isAesthetics = sessionUser.company.segment === "aesthetics";
   const registrationOptions = getRegistrationOptions(
     sessionUser.company.segment,
   );
@@ -19,7 +20,9 @@ export function RegistrationCatalogPage() {
         description={
           isAutomotive
             ? "Escolha o que deseja adicionar à operação da sua loja automotiva."
-            : "Escolha o que deseja adicionar à operação da sua empresa."
+            : isAesthetics
+              ? "Escolha o que deseja adicionar à operação da sua clínica."
+              : "Escolha o que deseja adicionar à operação da sua empresa."
         }
       />
 

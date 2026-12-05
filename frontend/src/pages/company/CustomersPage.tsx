@@ -31,6 +31,12 @@ const serviceLabels: Record<ServiceOrder["serviceType"], string> = {
   hitch_cover_installation: "Instalação de engates e capotas",
   power_window_installation: "Instalação de vidro elétrico",
   other_automotive: "Outro serviço automotivo",
+  skin_cleansing: "Limpeza de pele",
+  facial_treatment: "Tratamento facial",
+  body_treatment: "Tratamento corporal",
+  massage: "Massagem",
+  hair_removal: "Depilação",
+  other_aesthetic: "Outro procedimento",
 };
 
 function formatDate(value: string) {
@@ -65,6 +71,7 @@ export function CustomersPage() {
   const sessionUser = useOutletContext<CompanySessionUser>();
   const { customerId } = useParams();
   const isAutomotive = sessionUser.company.segment === "automotive";
+  const isAesthetics = sessionUser.company.segment === "aesthetics";
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -187,9 +194,13 @@ export function CustomersPage() {
         <section className="panel customer-detail" aria-labelledby="customer-history-title">
           <div className="panel__heading">
             <div>
-              <h2 id="customer-history-title">Histórico de serviços</h2>
+              <h2 id="customer-history-title">
+                {isAesthetics ? "Histórico de procedimentos" : "Histórico de serviços"}
+              </h2>
               <p>
-                Serviços são registrados quando a receita é marcada como paga. A OS é opcional.
+                {isAesthetics
+                  ? "Consulte os procedimentos registrados para este cliente."
+                  : "Serviços são registrados quando a receita é marcada como paga. A OS é opcional."}
               </p>
             </div>
             <span className="panel__count">{history.length} registros</span>
@@ -232,11 +243,13 @@ export function CustomersPage() {
   return (
     <div className="module-page">
       <PageHeader
-        eyebrow="Relacionamento"
+        eyebrow={isAesthetics ? "Relacionamento da clínica" : "Relacionamento"}
         title={isAutomotive ? "Clientes e veículos" : "Clientes"}
         description={
           isAutomotive
             ? "Pesquise clientes pela placa e consulte os serviços registrados."
+            : isAesthetics
+              ? "Consulte os clientes e os procedimentos registrados pela clínica."
             : "Consulte e encontre os clientes cadastrados na empresa."
         }
         actions={

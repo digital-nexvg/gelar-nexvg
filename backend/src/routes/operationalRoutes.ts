@@ -2,6 +2,7 @@ import { Router } from "express";
 import { createOperationalController } from "../controllers/operationalController.js";
 import {
   createAppointmentSchema,
+  createAestheticServiceOrderSchema,
   createAutomotiveFinancialEntrySchema,
   createAutomotiveServiceOrderSchema,
   createCustomerSchema,
@@ -61,10 +62,16 @@ export function createOperationalRouter(operationalService: OperationalService) 
     "/service-orders",
     validateBody((request) => {
       const principal = request.authContext?.principal;
-      return principal?.type === "client" &&
-        principal.company.segment === "automotive"
-        ? createAutomotiveServiceOrderSchema
-        : createServiceOrderSchema;
+      if (principal?.type !== "client") {
+        return createServiceOrderSchema;
+      }
+      if (principal.company.segment === "automotive") {
+        return createAutomotiveServiceOrderSchema;
+      }
+      if (principal.company.segment === "aesthetics") {
+        return createAestheticServiceOrderSchema;
+      }
+      return createServiceOrderSchema;
     }),
     controller.createServiceOrder,
   );

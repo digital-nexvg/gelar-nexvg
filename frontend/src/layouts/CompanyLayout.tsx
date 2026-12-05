@@ -32,6 +32,7 @@ export function CompanyLayout() {
     COMPANY_ROUTES.registrations,
   );
   const isAutomotive = sessionUser.company.segment === "automotive";
+  const isAesthetics = sessionUser.company.segment === "aesthetics";
   const registrationOptions = getRegistrationOptions(
     sessionUser.company.segment,
   );
@@ -62,6 +63,8 @@ export function CompanyLayout() {
             subtitle={
               isAutomotive
                 ? "Gestão para lojas automotivas"
+                : isAesthetics
+                  ? "Gestão para clínicas de estética"
                 : "Gestão para climatização e refrigeração"
             }
           />
@@ -133,6 +136,12 @@ export function CompanyLayout() {
                 <span>
                   {isAutomotive && item.to === COMPANY_ROUTES.customers
                     ? "Clientes e veículos"
+                    : isAesthetics && item.to === COMPANY_ROUTES.serviceOrders
+                      ? "Procedimentos"
+                    : isAesthetics && item.to === COMPANY_ROUTES.schedule
+                      ? "Agenda"
+                    : isAesthetics && item.to === COMPANY_ROUTES.inventory
+                      ? "Produtos e insumos"
                     : isAutomotive && item.to === COMPANY_ROUTES.schedule
                     ? "Agenda"
                     : isAutomotive && item.to === COMPANY_ROUTES.inventory

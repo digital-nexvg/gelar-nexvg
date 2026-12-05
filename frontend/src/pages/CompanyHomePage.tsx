@@ -21,6 +21,9 @@ const modules: Array<{
   title: string;
   description: string;
   automotiveDescription: string;
+  aestheticsTitle?: string;
+  aestheticsDescription?: string;
+  aestheticsNote?: (summary: DashboardSummary) => string;
   note: (summary: DashboardSummary) => string;
 }> = [
   {
@@ -30,6 +33,8 @@ const modules: Array<{
     description: "Acompanhe recebimentos, despesas e fluxo de caixa.",
     automotiveDescription:
       "Acompanhe pagamentos de serviços, peças e acessórios.",
+    aestheticsDescription:
+      "Acompanhe recebimentos de procedimentos e despesas da clínica.",
     note: (summary) => `${currency.format(summary.pendingReceivables)} a receber`,
   },
   {
@@ -39,6 +44,10 @@ const modules: Array<{
     description: "Consulte atendimentos, diagnósticos e serviços da equipe.",
     automotiveDescription:
       "Acompanhe instalações, insulfilm, vidros e acessórios automotivos.",
+    aestheticsTitle: "Procedimentos",
+    aestheticsDescription:
+      "Consulte procedimentos, status e registros dos atendimentos.",
+    aestheticsNote: (summary) => `${summary.openServiceOrders} procedimentos em aberto`,
     note: (summary) => `${summary.openServiceOrders} ordens em aberto`,
   },
   {
@@ -48,6 +57,9 @@ const modules: Array<{
     description: "Organize a rotina diária e semanal dos técnicos.",
     automotiveDescription:
       "Organize instalações, trocas e retiradas de veículos.",
+    aestheticsTitle: "Agenda",
+    aestheticsDescription:
+      "Organize os horários da clínica e acompanhe os próximos atendimentos.",
     note: (summary) => `${summary.appointmentsToday} atendimentos hoje`,
   },
   {
@@ -57,6 +69,9 @@ const modules: Array<{
     description: "Confira peças, insumos e níveis mínimos de reposição.",
     automotiveDescription:
       "Confira peças, acessórios e materiais de instalação.",
+    aestheticsTitle: "Produtos e insumos",
+    aestheticsDescription:
+      "Acompanhe produtos, materiais e níveis de reposição.",
     note: (summary) => `${summary.lowStockCount} itens abaixo do mínimo`,
   },
 ];
@@ -64,6 +79,7 @@ const modules: Array<{
 export function CompanyHomePage() {
   const sessionUser = useOutletContext<CompanySessionUser>();
   const isAutomotive = sessionUser.company.segment === "automotive";
+  const isAesthetics = sessionUser.company.segment === "aesthetics";
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -102,7 +118,9 @@ export function CompanyHomePage() {
         description={
           isAutomotive
             ? "Acompanhe clientes, veículos, serviços e resultados da sua loja."
-            : "Acompanhe a operação e acesse os módulos de gestão da sua empresa."
+            : isAesthetics
+              ? "Acompanhe clientes, procedimentos, agenda e resultados da sua clínica."
+              : "Acompanhe a operação e acesse os módulos de gestão da sua empresa."
         }
       />
       {error ? (
@@ -155,15 +173,21 @@ export function CompanyHomePage() {
             <span className="overview-card__icon">
               <ModuleIcon name={module.icon} />
             </span>
-            <span className="overview-card__title">{module.title}</span>
+            <span className="overview-card__title">
+              {isAesthetics ? module.aestheticsTitle ?? module.title : module.title}
+            </span>
             <span className="overview-card__description">
               {isAutomotive
                 ? module.automotiveDescription
-                : module.description}
+                : isAesthetics
+                  ? module.aestheticsDescription ?? module.description
+                  : module.description}
             </span>
             <span className="overview-card__note">
               {summary
-                ? module.note(summary)
+                ? isAesthetics
+                  ? module.aestheticsNote?.(summary) ?? module.note(summary)
+                  : module.note(summary)
                 : loading
                   ? "Carregando resumo..."
                   : "Resumo indisponível"}

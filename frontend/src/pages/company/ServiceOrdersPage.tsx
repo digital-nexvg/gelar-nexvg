@@ -31,6 +31,12 @@ const serviceLabels: Record<ServiceOrder["serviceType"], string> = {
   hitch_cover_installation: "Instalação de engate ou capota",
   power_window_installation: "Instalação de vidro elétrico",
   other_automotive: "Outro serviço automotivo",
+  skin_cleansing: "Limpeza de pele",
+  facial_treatment: "Tratamento facial",
+  body_treatment: "Tratamento corporal",
+  massage: "Massagem",
+  hair_removal: "Depilação",
+  other_aesthetic: "Outro procedimento",
 };
 
 const automotiveServiceLabels: Partial<
@@ -43,6 +49,23 @@ const automotiveServiceLabels: Partial<
   hitch_cover_installation: "Engates / capotas",
   power_window_installation: "Vidro elétrico",
   other_automotive: "Outro serviço",
+};
+
+const aestheticServiceLabels: Partial<
+  Record<ServiceOrder["serviceType"], string>
+> = {
+  skin_cleansing: "Limpeza de pele",
+  facial_treatment: "Tratamento facial",
+  body_treatment: "Tratamento corporal",
+  massage: "Massagem",
+  hair_removal: "Depilação",
+  other_aesthetic: "Outro procedimento",
+};
+
+const aestheticStatusLabels: Partial<
+  Record<ServiceOrder["status"], StatusValue>
+> = {
+  waiting_parts: "Aguardando insumos",
 };
 
 const statusOptions: Array<{ value: ServiceOrder["status"]; label: string }> = [
@@ -66,6 +89,7 @@ function formatDate(value: string) {
 export function ServiceOrdersPage() {
   const sessionUser = useOutletContext<CompanySessionUser>();
   const isAutomotive = sessionUser.company.segment === "automotive";
+  const isAesthetics = sessionUser.company.segment === "aesthetics";
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -140,36 +164,42 @@ export function ServiceOrdersPage() {
   return (
     <div className="module-page">
       <PageHeader
-        eyebrow="Operação de campo"
-        title="Ordens de serviço"
+        eyebrow={isAesthetics ? "Atendimentos da clínica" : "Operação de campo"}
+        title={isAesthetics ? "Procedimentos" : "Ordens de serviço"}
         description={
           isAutomotive
             ? "Acompanhe insulfilm, vidros, multimídia e acessórios automotivos."
+            : isAesthetics
+              ? "Acompanhe os procedimentos e os atendimentos da clínica."
             : "Acompanhe atendimentos, equipamentos e registros técnicos."
         }
       />
 
-      <section className="metrics-grid metrics-grid--four" aria-label="Resumo das ordens">
+      <section className="metrics-grid metrics-grid--four" aria-label={isAesthetics ? "Resumo dos procedimentos" : "Resumo das ordens"}>
         <MetricCard
-          label="Na lista"
+          label={isAesthetics ? "Registrados" : "Na lista"}
           value={String(orders.length).padStart(2, "0")}
-          detail="Ordens cadastradas"
+          detail={isAesthetics ? "Procedimentos cadastrados" : "Ordens cadastradas"}
           tone="blue"
         />
         <MetricCard
-          label="Em andamento"
+          label={isAesthetics ? "Em atendimento" : "Em andamento"}
           value={String(inProgressCount).padStart(2, "0")}
-          detail={`${openCount} ordens não finalizadas`}
+          detail={
+            isAesthetics
+              ? `${openCount} procedimentos não finalizados`
+              : `${openCount} ordens não finalizadas`
+          }
           tone="teal"
         />
         <MetricCard
-          label="Aguardando peças"
+          label={isAesthetics ? "Aguardando insumos" : "Aguardando peças"}
           value={String(waitingCount).padStart(2, "0")}
           detail="Dependem de material"
           tone="amber"
         />
         <MetricCard
-          label="Concluídas"
+          label={isAesthetics ? "Concluídos" : "Concluídas"}
           value={String(completedCount).padStart(2, "0")}
           detail="Serviços finalizados"
           tone="blue"
@@ -183,10 +213,18 @@ export function ServiceOrdersPage() {
       >
         <div className="panel__heading">
           <div>
-            <h2 id="orders-list-title">Ordens de serviço</h2>
-            <p>Selecione uma OS para consultar ou atualizar o status.</p>
+            <h2 id="orders-list-title">
+              {isAesthetics ? "Procedimentos registrados" : "Ordens de serviço"}
+            </h2>
+            <p>
+              {isAesthetics
+                ? "Selecione um procedimento para consultar ou atualizar o atendimento."
+                : "Selecione uma OS para consultar ou atualizar o status."}
+            </p>
           </div>
-          <span className="panel__count">{orders.length} ordens</span>
+          <span className="panel__count">
+            {orders.length} {isAesthetics ? "procedimentos" : "ordens"}
+          </span>
         </div>
         {error ? (
           <p className="module-request-error" role="alert">{error}</p>
@@ -195,11 +233,21 @@ export function ServiceOrdersPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th scope="col">Número</th>
+                <th scope="col">{isAesthetics ? "Registro" : "Número"}</th>
                 <th scope="col">
-                  {isAutomotive ? "Cliente / veículo" : "Cliente / equipamento"}
+                  {isAutomotive
+                    ? "Cliente / veículo"
+                    : isAesthetics
+                      ? "Cliente"
+                      : "Cliente / equipamento"}
                 </th>
-                <th scope="col">{isAutomotive ? "Serviço" : "Atendimento"}</th>
+                <th scope="col">
+                  {isAesthetics
+                    ? "Procedimento"
+                    : isAutomotive
+                      ? "Serviço"
+                      : "Atendimento"}
+                </th>
                 <th scope="col">Data</th>
                 <th scope="col">Status</th>
               </tr>
@@ -240,11 +288,17 @@ export function ServiceOrdersPage() {
                   </td>
                   <td>
                     <span className="table-primary">{order.customerName}</span>
-                    <span className="table-secondary">{order.equipment}</span>
+                    {!isAesthetics && order.equipment ? (
+                      <span className="table-secondary">{order.equipment}</span>
+                    ) : null}
                   </td>
-                  <td>{getServiceLabel(order.serviceType, isAutomotive)}</td>
+                  <td>
+                    {getServiceLabel(order.serviceType, isAutomotive, isAesthetics)}
+                  </td>
                   <td className="table-date">{formatDate(order.date)}</td>
-                  <td><StatusBadge status={statusLabels[order.status]} /></td>
+                  <td>
+                    <StatusBadge status={getStatusLabel(order.status, isAesthetics)} />
+                  </td>
                 </tr>
               ))}
               {loading ? (
@@ -269,12 +323,16 @@ export function ServiceOrdersPage() {
         >
           <div className="panel__heading">
             <div>
-              <span className="module-heading__eyebrow">Ficha técnica</span>
+              <span className="module-heading__eyebrow">
+                {isAesthetics ? "Ficha do procedimento" : "Ficha técnica"}
+              </span>
               <h2 id="order-detail-title">{selectedOrder.number}</h2>
               <p>{selectedOrder.customerName}</p>
             </div>
             <div className="order-detail__actions">
-              <StatusBadge status={statusLabels[selectedOrder.status]} />
+              <StatusBadge
+                status={getStatusLabel(selectedOrder.status, isAesthetics)}
+              />
               <button
                 type="button"
                 className="order-detail__close"
@@ -286,24 +344,47 @@ export function ServiceOrdersPage() {
           </div>
           <div className="order-detail__summary">
             <div><span>Cliente</span><strong>{selectedOrder.customerName}</strong></div>
-            <div><span>Telefone</span><strong>{selectedOrder.phone}</strong></div>
-            <div><span>Endereço</span><strong>{selectedOrder.address}</strong></div>
+            {!isAesthetics ? (
+              <>
+                <div><span>Telefone</span><strong>{selectedOrder.phone}</strong></div>
+                <div><span>Endereço</span><strong>{selectedOrder.address}</strong></div>
+                <div>
+                  <span>{isAutomotive ? "Veículo / serviço" : "Equipamento"}</span>
+                  <strong>{selectedOrder.equipment}</strong>
+                </div>
+              </>
+            ) : null}
             <div>
-              <span>{isAutomotive ? "Veículo / serviço" : "Equipamento"}</span>
-              <strong>{selectedOrder.equipment}</strong>
+              <span>
+                {isAesthetics
+                  ? "Procedimento"
+                  : isAutomotive
+                    ? "Serviço"
+                    : "Tipo de atendimento"}
+              </span>
+              <strong>
+                {getServiceLabel(
+                  selectedOrder.serviceType,
+                  isAutomotive,
+                  isAesthetics,
+                )}
+              </strong>
             </div>
             <div>
-              <span>{isAutomotive ? "Serviço" : "Tipo de atendimento"}</span>
-              <strong>{getServiceLabel(selectedOrder.serviceType, isAutomotive)}</strong>
+              <span>{isAesthetics ? "Data do procedimento" : "Data prevista"}</span>
+              <strong>{formatDate(selectedOrder.date)}</strong>
             </div>
-            <div><span>Data prevista</span><strong>{formatDate(selectedOrder.date)}</strong></div>
-            <div><span>Prioridade</span><strong>{priorityLabel(selectedOrder.priority)}</strong></div>
+            {!isAesthetics ? (
+              <div><span>Prioridade</span><strong>{priorityLabel(selectedOrder.priority)}</strong></div>
+            ) : null}
           </div>
           <div className="order-detail__body">
-            <div>
-              <h3>Problema relatado</h3>
-              <p>{selectedOrder.problem}</p>
-            </div>
+            {!isAesthetics || selectedOrder.problem ? (
+              <div>
+                <h3>{isAesthetics ? "Observações" : "Problema relatado"}</h3>
+                <p>{selectedOrder.problem}</p>
+              </div>
+            ) : null}
             <label className="order-status-control">
               <span>Atualizar status</span>
               <select
@@ -317,7 +398,11 @@ export function ServiceOrdersPage() {
                 value={selectedOrder.status}
               >
                 {statusOptions.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
+                  <option key={option.value} value={option.value}>
+                    {isAesthetics && option.value === "waiting_parts"
+                      ? "Aguardando insumos"
+                      : option.label}
+                  </option>
                 ))}
               </select>
               {saving ? <small>Salvando status...</small> : null}
@@ -332,13 +417,24 @@ export function ServiceOrdersPage() {
 function getServiceLabel(
   serviceType: ServiceOrder["serviceType"],
   isAutomotive: boolean,
+  isAesthetics: boolean,
 ) {
   return (
+    (isAesthetics ? aestheticServiceLabels[serviceType] : undefined) ??
     (isAutomotive ? automotiveServiceLabels[serviceType] : undefined) ??
     serviceLabels[serviceType]
   );
 }
 
+function getStatusLabel(
+  status: ServiceOrder["status"],
+  isAesthetics: boolean,
+) {
+  return (
+    (isAesthetics ? aestheticStatusLabels[status] : undefined) ??
+    statusLabels[status]
+  );
+}
 function priorityLabel(priority: ServiceOrder["priority"]) {
   const labels: Record<ServiceOrder["priority"], string> = {
     normal: "Normal",

@@ -20,6 +20,7 @@ import {
   COMPANY_ROUTES,
   type RegistrationFormType,
 } from "../../types/navigation";
+import type { CompanySegment } from "../../types/companySegment";
 
 type InputType = NonNullable<InputHTMLAttributes<HTMLInputElement>["type"]>;
 
@@ -75,6 +76,15 @@ const automotiveServiceOptions = [
   },
   { value: "power_window_installation", label: "Instalação de vidro elétrico" },
   { value: "other_automotive", label: "Outro serviço automotivo" },
+] as const;
+
+const aestheticProcedureOptions = [
+  { value: "skin_cleansing", label: "Limpeza de pele" },
+  { value: "facial_treatment", label: "Tratamento facial" },
+  { value: "body_treatment", label: "Tratamento corporal" },
+  { value: "massage", label: "Massagem" },
+  { value: "hair_removal", label: "Depilação" },
+  { value: "other_aesthetic", label: "Outro procedimento" },
 ] as const;
 
 const currency = new Intl.NumberFormat("pt-BR", {
@@ -287,9 +297,144 @@ const formDefinitions: Record<RegistrationFormType, FormDefinition> = {
 
 function getFormDefinition(
   formType: RegistrationFormType,
-  isAutomotive: boolean,
+  segment: CompanySegment,
 ): FormDefinition {
   const definition = formDefinitions[formType];
+  const isAutomotive = segment === "automotive";
+  const isAesthetics = segment === "aesthetics";
+  if (isAesthetics) {
+    if (formType === "customer") {
+      return {
+        ...definition,
+        eyebrow: "Cadastro de clientes",
+        title: "Novo cliente",
+        description:
+          "Cadastre os dados de contato dos clientes da clínica.",
+        fields: definition.fields.map((field) =>
+          field.name === "name" ? { ...field, label: "Nome completo" } : field,
+        ),
+      };
+    }
+
+    if (formType === "serviceOrder") {
+      return {
+        eyebrow: "Procedimentos da clínica",
+        title: "Registrar procedimento",
+        description:
+          "Registre o procedimento e as observações do atendimento.",
+        fields: [
+          {
+            name: "customerId",
+            label: "Cliente",
+            kind: "customer-select",
+            required: true,
+          },
+          {
+            name: "serviceType",
+            label: "Procedimento",
+            kind: "select",
+            required: true,
+            options: [...aestheticProcedureOptions],
+          },
+          {
+            name: "date",
+            label: "Data do procedimento",
+            kind: "input",
+            type: "date",
+          },
+          {
+            name: "problem",
+            label: "Observações",
+            kind: "textarea",
+            placeholder: "Informações adicionais sobre o atendimento",
+          },
+        ],
+      };
+    }
+
+    if (formType === "appointment") {
+      return {
+        ...definition,
+        eyebrow: "Agenda da clínica",
+        description:
+          "Organize os horários da clínica e da equipe de profissionais.",
+        fields: definition.fields.map((field) => {
+          if (field.name === "service") {
+            return {
+              name: "service",
+              label: "Procedimento",
+              kind: "select" as const,
+              required: true,
+              options: [...aestheticProcedureOptions],
+            };
+          }
+          if (field.name === "technician") {
+            return { ...field, label: "Profissional responsável" };
+          }
+          if (field.name === "address") {
+            return { ...field, label: "Sala ou unidade" };
+          }
+          if (field.name === "notes") {
+            return {
+              ...field,
+              placeholder: "Observações para o atendimento",
+            };
+          }
+          return field;
+        }),
+      };
+    }
+
+    if (formType === "finance") {
+      return {
+        ...definition,
+        description:
+          "Registre os recebimentos de procedimentos e as despesas da clínica.",
+        fields: definition.fields.map((field) => {
+          if (field.name === "category" && field.kind === "select") {
+            return {
+              ...field,
+              options: field.options.map((option) =>
+                option.value === "service"
+                  ? { ...option, label: "Procedimentos" }
+                  : option.value === "parts"
+                    ? { ...option, label: "Produtos e insumos" }
+                    : option,
+              ),
+            };
+          }
+          if (field.name === "serviceOrderId") {
+            return { ...field, label: "Procedimento vinculado (opcional)" };
+          }
+          return field;
+        }),
+      };
+    }
+
+    return {
+      ...definition,
+      eyebrow: "Produtos e insumos",
+      title: "Cadastrar produto ou insumo",
+      description:
+        "Controle produtos, materiais e quantidades disponíveis na clínica.",
+      fields: definition.fields.map((field) => {
+        if (field.name === "name") {
+          return { ...field, label: "Produto ou insumo" };
+        }
+        if (field.name === "category" && field.kind === "select") {
+          return {
+            ...field,
+            options: [{ value: "other", label: "Produtos e insumos" }],
+          };
+        }
+        if (field.name === "supplier") {
+          return { ...field, label: "Fornecedor (opcional)" };
+        }
+        return field;
+      }),
+    };
+  }
+
   if (!isAutomotive) {
     return definition;
   }
@@ -469,6 +614,7 @@ export function RegistrationFormPage({
 }) {
   const sessionUser = useOutletContext<CompanySessionUser>();
   const isAutomotive = sessionUser.company.segment === "automotive";
+  const isAesthetics = sessionUser.company.segment === "aesthetics";
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -485,7 +631,7 @@ export function RegistrationFormPage({
   const [financeCategory, setFinanceCategory] = useState("");
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedFinanceCustomerId, setSelectedFinanceCustomerId] = useState("");
-  const definition = getFormDefinition(formType, isAutomotive);
+  const definition = getFormDefinition(formType, sessionUser.company.segment);
   const needsFinanceOptions =
     formType === "finance" && financeKind === "income";
   const needsCustomers =
@@ -584,7 +730,12 @@ export function RegistrationFormPage({
       ) {
         throw new Error("Informe a data do serviço.");
       }
-      await submitRegistration(formType, values, isAutomotive, materialRows);
+      await submitRegistration(
+        formType,
+        values,
+        sessionUser.company.segment,
+        materialRows,
+      );
       form.reset();
       setFinanceKind("income");
       setFinanceCategory("");
@@ -744,12 +895,18 @@ export function RegistrationFormPage({
                   >
                     <option value="">
                       {financeOptionsLoading
-                        ? "Carregando ordens..."
-                        : "Sem vínculo com uma OS"}
+                        ? isAesthetics
+                          ? "Carregando procedimentos..."
+                          : "Carregando ordens..."
+                        : isAesthetics
+                          ? "Sem procedimento vinculado"
+                          : "Sem vínculo com uma OS"}
                     </option>
                     {serviceOrders.map((order) => (
                       <option key={order.id} value={order.id}>
-                        {order.number} · {order.customerName} · {order.equipment}
+                        {isAesthetics
+                          ? `${order.number} · ${order.customerName} · ${aestheticProcedureLabel(order.serviceType)}`
+                          : `${order.number} · ${order.customerName} · ${order.equipment}`}
                       </option>
                     ))}
                   </select>
@@ -786,7 +943,11 @@ export function RegistrationFormPage({
 
           {formType === "finance" && financeKind === "income" ? (
             <fieldset className="registration-materials">
-              <legend>Materiais usados nesta ordem (opcional)</legend>
+              <legend>
+                {isAesthetics
+                  ? "Produtos e insumos usados neste procedimento (opcional)"
+                  : "Materiais usados nesta ordem (opcional)"}
+              </legend>
               <p>
                 O custo é calculado pelo valor unitário cadastrado e a quantidade
                 utilizada será descontada do estoque.
@@ -799,7 +960,7 @@ export function RegistrationFormPage({
               {materialRows.map((rowId) => (
                 <div className="registration-material-row" key={rowId}>
                   <label htmlFor={`material-item-${rowId}`}>
-                    <span>Material</span>
+                    <span>{isAesthetics ? "Produto ou insumo" : "Material"}</span>
                     <select
                       defaultValue=""
                       disabled={financeOptionsLoading || inventoryItems.length === 0}
@@ -851,7 +1012,9 @@ export function RegistrationFormPage({
                 }}
                 type="button"
               >
-                Adicionar material usado
+                {isAesthetics
+                  ? "Adicionar produto ou insumo usado"
+                  : "Adicionar material usado"}
               </button>
             </fieldset>
           ) : null}
@@ -917,9 +1080,12 @@ export function RegistrationFormPage({
 async function submitRegistration(
   formType: RegistrationFormType,
   values: FormData,
-  isAutomotive: boolean,
+  segment: CompanySegment,
   materialRows: number[],
 ) {
+  const isAutomotive = segment === "automotive";
+  const isAesthetics = segment === "aesthetics";
+
   if (formType === "customer") {
     await operationsApi.createCustomer({
       name: formValue(values, "name"),
@@ -953,7 +1119,11 @@ async function submitRegistration(
     });
     const serviceOrderId = formValue(values, "serviceOrderId") || null;
     if (materials.length > 0 && !serviceOrderId) {
-      throw new Error("Selecione a ordem de serviço dos materiais utilizados.");
+        throw new Error(
+          isAesthetics
+            ? "Vincule um procedimento para registrar os insumos utilizados."
+            : "Selecione a ordem de serviço dos materiais utilizados.",
+        );
     }
 
     const input: FinanceEntryInput = {
@@ -1000,18 +1170,29 @@ async function submitRegistration(
               "power_window_installation",
               "other_automotive",
             ]
-          : ["installation", "preventive", "corrective", "cleaning", "repair"],
+          : isAesthetics
+            ? [
+                "skin_cleansing",
+                "facial_treatment",
+                "body_treatment",
+                "massage",
+                "hair_removal",
+                "other_aesthetic",
+              ]
+            : ["installation", "preventive", "corrective", "cleaning", "repair"],
         "tipo de serviço",
       ),
       equipment: formValue(values, "equipment") || undefined,
       address: formValue(values, "address") || undefined,
       date: formValue(values, "date") || undefined,
-      priority: choice(
-        values,
-        "priority",
-        ["normal", "high", "urgent"],
-        "prioridade",
-      ),
+      priority: isAesthetics
+        ? "normal"
+        : choice(
+            values,
+            "priority",
+            ["normal", "high", "urgent"],
+            "prioridade",
+          ),
       problem: formValue(values, "problem") || undefined,
     });
     return;
@@ -1049,7 +1230,9 @@ async function submitRegistration(
       "category",
       isAutomotive
         ? ["automotive", "other"]
-        : ["refrigerant", "electrical", "piping", "insulation", "other"],
+        : isAesthetics
+          ? ["other"]
+          : ["refrigerant", "electrical", "piping", "insulation", "other"],
       "categoria",
     ),
     unit: choice(
@@ -1063,6 +1246,18 @@ async function submitRegistration(
     unitCost: Number(formValue(values, "unitCost")),
     supplier: formValue(values, "supplier"),
   });
+}
+
+function aestheticProcedureLabel(serviceType: ServiceOrder["serviceType"]) {
+  const labels: Partial<Record<ServiceOrder["serviceType"], string>> = {
+    skin_cleansing: "Limpeza de pele",
+    facial_treatment: "Tratamento facial",
+    body_treatment: "Tratamento corporal",
+    massage: "Massagem",
+    hair_removal: "Depilação",
+    other_aesthetic: "Outro procedimento",
+  };
+  return labels[serviceType] ?? "Procedimento";
 }
 
 function customerOptionLabel(customer: Customer, isAutomotive: boolean) {
