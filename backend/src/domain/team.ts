@@ -135,6 +135,6 @@ export function isTeamStatusTransition(
   return (
     (next === "in_progress" && ["open", "scheduled", "waiting_parts"].includes(current)) ||
     (next === "waiting_parts" && current === "in_progress") ||
-    (next === "completed" && current === "in_progress")
+    (["completed", "cancelled"].includes(next) && current === "in_progress")
   );
 }

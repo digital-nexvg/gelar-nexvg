@@ -178,7 +178,7 @@ export function createTeamPortalRouter(service: TeamService, repository: Applica
   });
   router.patch("/orders/:orderId/status", async (request, response) => {
     const { status } = z.object({
-      status: z.enum(["in_progress", "waiting_parts", "completed"]),
+      status: z.enum(["in_progress", "waiting_parts", "completed", "cancelled"]),
     }).strict().parse(request.body);
     const context = teamContext(request);
     await service.updateOrder(context.company.id, context.employee.id, context.session.id, idParam(request, "orderId"), { status });

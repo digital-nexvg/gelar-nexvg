@@ -34,6 +34,8 @@ export type TeamSession = {
   company: { id: string; name: string };
 };
 
+export type TeamServiceOrder = ServiceOrder & { responsibleNames: string[] };
+
 export type AttendancePhoto = {
   id: string;
   name: string;
@@ -84,7 +86,7 @@ export const teamApi = {
     apiRequest<TeamSession>("/team/auth/login", { method: "POST", ...jsonBody({ companyCode, login, password }) }),
   me: () => apiRequest<TeamSession>("/team/auth/me"),
   logout: () => apiRequest<void>("/team/auth/logout", { method: "POST" }),
-  orders: () => apiRequest<{ orders: ServiceOrder[] }>("/team/orders"),
+  orders: () => apiRequest<{ orders: TeamServiceOrder[] }>("/team/orders"),
   events: (orderId: string) => apiRequest<{ events: TeamOrderEvent[] }>(`/team/orders/${orderId}/events`),
   attendance: (orderId: string) => apiRequest<{ attendance: TeamAttendance | null }>(`/team/orders/${orderId}/attendance`),
   saveAttendance: (orderId: string, input: {
@@ -93,7 +95,7 @@ export const teamApi = {
     apiRequest<{ attendance: TeamAttendance }>(`/team/orders/${orderId}/attendance`, {
     method: "PUT", ...jsonBody(input),
   }),
-  updateStatus: (orderId: string, status: "in_progress" | "waiting_parts" | "completed") =>
+  updateStatus: (orderId: string, status: "in_progress" | "waiting_parts" | "completed" | "cancelled") =>
     apiRequest<void>(`/team/orders/${orderId}/status`, { method: "PATCH", ...jsonBody({ status }) }),
   addNote: (orderId: string, note: string) =>
     apiRequest<void>(`/team/orders/${orderId}/notes`, { method: "POST", ...jsonBody({ note }) }),

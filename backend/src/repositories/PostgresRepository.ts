@@ -1013,14 +1013,21 @@ export class PostgresRepository implements ApplicationRepository {
 
   async listTeamOrders(companyId: string, employeeId: string) {
     const pool = await this.tenantPool(companyId);
-    const result = await pool.query<ServiceOrderRow>(
-      `SELECT o.* FROM service_orders o JOIN team_employees e ON e.id=$1 AND e.status='active'
+    const result = await pool.query<ServiceOrderRow & { responsible_names: string[] }>(
+      `SELECT o.*, ARRAY(
+         SELECT assigned.name FROM team_order_assignments a
+         JOIN team_employees assigned ON assigned.id=a.employee_id
+         WHERE a.order_id=o.id ORDER BY assigned.name, assigned.id
+       ) AS responsible_names
+       FROM service_orders o JOIN team_employees e ON e.id=$1 AND e.status='active'
        WHERE e.view_all_orders OR EXISTS (
          SELECT 1 FROM team_order_assignments a WHERE a.order_id=o.id AND a.employee_id=e.id
        ) ORDER BY o.created_at DESC`,
       [employeeId],
     );
-    return result.rows.map((row) => mapServiceOrder(row, companyId));
+    return result.rows.map((row) => ({
+      ...mapServiceOrder(row, companyId), responsibleNames: row.responsible_names,
+    }));
   }
 
   async listTeamOrderEvents(companyId: string, orderId: string, employeeId?: string) {

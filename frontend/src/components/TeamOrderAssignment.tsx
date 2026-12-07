@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "./Button";
 import { TeamAttendance } from "./TeamAttendance";
 import { teamApi, type TeamEmployee, type TeamOrderEvent } from "../services/teamApi";
+import { teamOrderTimeLabels } from "../services/teamOrderTimes";
 import type { ServiceOrder } from "../services/operationsApi";
 import "../styles/team.css";
 
@@ -11,9 +12,11 @@ export function TeamOrderAssignment({ order }: { order: ServiceOrder }) {
   const [events, setEvents] = useState<TeamOrderEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const { startLabel, completionLabel } = teamOrderTimeLabels(events, order.status, loading, !loaded && Boolean(error));
 
   useEffect(() => {
     let active = true;
@@ -38,7 +41,7 @@ export function TeamOrderAssignment({ order }: { order: ServiceOrder }) {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [order.id, order.status]);
+  }, [order.id, order.status, attempt]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -59,8 +62,15 @@ export function TeamOrderAssignment({ order }: { order: ServiceOrder }) {
 
   return (
     <div className="team-order-section">
+      <div className="order-detail__summary">
+        <div><span>Início do atendimento</span><strong>{startLabel}</strong></div>
+        <div><span>Encerramento da OS</span><strong>{completionLabel}</strong></div>
+      </div>
       <h3>Equipe responsável</h3>
       {error ? <p className="module-request-error" role="alert">{error}</p> : null}
+      {!loading && !loaded && error ? (
+        <Button type="button" variant="secondary" onClick={() => setAttempt((value) => value + 1)}>Tentar novamente</Button>
+      ) : null}
       {notice ? <p className="team-notice" role="status">{notice}</p> : null}
       {loading ? <p>Carregando equipe...</p> : loaded ? (
         <form className="team-form" onSubmit={(event) => void save(event)}>

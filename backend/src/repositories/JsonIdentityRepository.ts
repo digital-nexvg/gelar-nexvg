@@ -742,7 +742,16 @@ export class JsonIdentityRepository implements ApplicationRepository {
       (employee.permissions.viewAllOrders || store.teamAssignments.some((item) =>
         item.companyId === companyId && item.orderId === order.id && item.employeeId === employeeId,
       )),
-    );
+    ).map((order) => {
+      const assigned = new Set(store.teamAssignments
+        .filter((item) => item.companyId === companyId && item.orderId === order.id)
+        .map((item) => item.employeeId));
+      const responsibleNames = store.teamEmployees
+        .filter((item) => item.companyId === companyId && assigned.has(item.id))
+        .map((item) => item.name)
+        .sort((left, right) => left.localeCompare(right));
+      return { ...order, responsibleNames };
+    });
   }
 
   async listTeamOrderEvents(companyId: string, orderId: string, employeeId?: string) {

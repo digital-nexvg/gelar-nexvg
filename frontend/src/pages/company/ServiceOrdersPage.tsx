@@ -96,6 +96,9 @@ export function ServiceOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [detailRefreshing, setDetailRefreshing] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const [detailAttempt, setDetailAttempt] = useState(0);
   const listRef = useRef<HTMLElement>(null);
   const detailRef = useRef<HTMLElement>(null);
   const selectedOrder = orders.find((order) => order.id === selectedId);
@@ -124,6 +127,18 @@ export function ServiceOrdersPage() {
     }
   }, [selectedId]);
 
+  useEffect(() => {
+    if (!selectedId || isAutomotive || isAesthetics) return;
+    let active = true;
+    setDetailRefreshing(true);
+    setDetailError("");
+    operationsApi.getServiceOrders()
+      .then((result) => { if (active) setOrders(result); })
+      .catch((requestError: unknown) => { if (active) setDetailError(getErrorMessage(requestError)); })
+      .finally(() => { if (active) setDetailRefreshing(false); });
+    return () => { active = false; };
+  }, [selectedId, isAutomotive, isAesthetics, detailAttempt]);
+
   const openCount = orders.filter(
     (order) => !["completed", "cancelled"].includes(order.status),
   ).length;
@@ -138,7 +153,7 @@ export function ServiceOrdersPage() {
   ).length;
 
   async function changeStatus(status: ServiceOrder["status"]) {
-    if (!selectedOrder) return;
+    if (!selectedOrder || detailRefreshing || detailError) return;
     setSaving(true);
     setError("");
     try {
@@ -157,9 +172,20 @@ export function ServiceOrdersPage() {
 
   function closeDetails() {
     setSelectedId(null);
+    setDetailRefreshing(false);
+    setDetailError("");
     window.setTimeout(() => {
       listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 0);
+  }
+
+  function selectOrder(orderId: string) {
+    if (saving) return;
+    if (orderId !== selectedId) {
+      setDetailRefreshing(!isAutomotive && !isAesthetics);
+      setDetailError("");
+      setSelectedId(orderId);
+    }
   }
 
   return (
@@ -260,14 +286,14 @@ export function ServiceOrdersPage() {
                   className={`service-order-row${selectedId === order.id ? " is-selected" : ""}`}
                   tabIndex={0}
                   aria-label={`Abrir detalhes de ${order.number}, ${order.customerName}`}
-                  onClick={() => setSelectedId(order.id)}
+                  onClick={() => selectOrder(order.id)}
                   onKeyDown={(event) => {
                     if (
                       event.target === event.currentTarget &&
                       (event.key === "Enter" || event.key === " ")
                     ) {
                       event.preventDefault();
-                      setSelectedId(order.id);
+                      selectOrder(order.id);
                     }
                   }}
                 >
@@ -280,7 +306,7 @@ export function ServiceOrdersPage() {
                       aria-expanded={selectedId === order.id}
                       onClick={(event) => {
                         event.stopPropagation();
-                        setSelectedId(order.id);
+                        selectOrder(order.id);
                       }}
                     >
                       <span>{order.number}</span>
@@ -394,7 +420,7 @@ export function ServiceOrdersPage() {
             <label className="order-status-control">
               <span>Atualizar status</span>
               <select
-                disabled={saving}
+                disabled={saving || detailRefreshing || Boolean(detailError)}
                 onChange={(event) => {
                   const status = statusOptions.find(
                     (option) => option.value === event.target.value,
@@ -414,9 +440,16 @@ export function ServiceOrdersPage() {
               {saving ? <small>Salvando status...</small> : null}
             </label>
           </div>
-          {!isAutomotive && !isAesthetics ? (
-            <TeamOrderAssignment key={selectedOrder.id} order={selectedOrder} />
-          ) : null}
+          {!isAutomotive && !isAesthetics ? detailRefreshing ? (
+            <div className="team-order-section"><p role="status">Atualizando informações da OS...</p></div>
+          ) : detailError ? (
+            <div className="team-order-section">
+              <p className="module-request-error" role="alert">{detailError}</p>
+              <button type="button" className="order-detail__close" onClick={() => setDetailAttempt((value) => value + 1)}>
+                Tentar novamente
+              </button>
+            </div>
+          ) : <TeamOrderAssignment key={selectedOrder.id} order={selectedOrder} /> : null}
         </section>
       ) : null}
     </div>

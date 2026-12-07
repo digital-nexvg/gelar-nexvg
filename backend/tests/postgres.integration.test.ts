@@ -488,6 +488,7 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
     const manager = managers[0]!;
     const otherManager = managers[1]!;
     const { body: team } = await manager.get("/api/v1/client/team").expect(200);
+    const { body: otherTeam } = await otherManager.get("/api/v1/client/team").expect(200);
     const permissions = { viewAllOrders: false, updateStatus: true, addNotes: true };
     const { body: created } = await manager.post("/api/v1/client/team").send({
       name: "Técnico de campo", login: "tecnico", jobTitle: "Técnico", password, permissions,
@@ -531,12 +532,23 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
     await employee.post("/api/v1/team/auth/login")
       .send({ companyCode: team.companyCode, login: "tecnico", password }).expect(200);
     expect((await employee.get("/api/v1/team/orders").expect(200)).body.orders)
-      .toMatchObject([{ id: orderId, scheduledTime: "10:45", problem: "" }]);
+      .toMatchObject([{ id: orderId, scheduledTime: "10:45", problem: "",
+        responsibleNames: expect.arrayContaining(["Técnico de campo", "Segundo técnico"]) }]);
     const secondEmployee = request.agent(app);
     await secondEmployee.post("/api/v1/team/auth/login")
       .send({ companyCode: team.companyCode, login: "tecnico2", password }).expect(200);
     expect((await secondEmployee.get("/api/v1/team/orders").expect(200)).body.orders)
       .toMatchObject([{ id: orderId }]);
+    await manager.put(`/api/v1/client/team/${secondEmployeeId}`)
+      .send({ ...secondInput, status: "blocked" }).expect(200);
+    expect((await employee.get("/api/v1/team/orders").expect(200)).body.orders[0].responsibleNames)
+      .toEqual(expect.arrayContaining(["Técnico de campo", "Segundo técnico"]));
+    const otherEmployee = request.agent(app);
+    await otherEmployee.post("/api/v1/team/auth/login")
+      .send({ companyCode: otherTeam.companyCode, login: "outro", password }).expect(200);
+    expect((await otherEmployee.get("/api/v1/team/orders").expect(200)).body.orders).toEqual([]);
+    await otherEmployee.patch(`/api/v1/team/orders/${orderId}/status`).send({ status: "cancelled" }).expect(404);
+    await employee.patch(`/api/v1/team/orders/${orderId}/status`).send({ status: "cancelled" }).expect(409);
     await employee.get("/api/v1/client/financial-entries").expect(401);
     await employee.patch(`/api/v1/team/orders/${orderId}/status`)
       .send({ status: "in_progress" }).expect(204);
@@ -547,6 +559,24 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
         expect.objectContaining({ kind: "assignment", actorName: `team-manager-0-${suffix}` }),
         expect.objectContaining({ kind: "status", actorId: employeeId, newStatus: "in_progress" }),
         expect.objectContaining({ kind: "note", actorId: employeeId, note: "Teste em PostgreSQL" }),
+      ]));
+    const attendanceUrl = `/api/v1/team/orders/${orderId}/attendance`;
+    const saved = (await employee.put(attendanceUrl).send({
+      description: "Atendimento salvo", photos: [], previousRevision: null, close: false,
+    }).expect(200)).body.attendance;
+    await manager.put(`/api/v1/client/team/${employeeId}`).send({
+      name: "Técnico de campo", login: "tecnico", jobTitle: "Técnico", status: "active",
+      permissions: { ...permissions, updateStatus: false },
+    }).expect(200);
+    await employee.patch(`/api/v1/team/orders/${orderId}/status`).send({ status: "cancelled" }).expect(403);
+    await manager.put(`/api/v1/client/team/${employeeId}`).send({
+      name: "Técnico de campo", login: "tecnico", jobTitle: "Técnico", status: "active", permissions,
+    }).expect(200);
+    await employee.patch(`/api/v1/team/orders/${orderId}/status`).send({ status: "cancelled" }).expect(204);
+    expect((await employee.get(attendanceUrl).expect(200)).body.attendance).toEqual(saved);
+    expect((await employee.get(`/api/v1/team/orders/${orderId}/events`).expect(200)).body.events)
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ kind: "status", previousStatus: "in_progress", newStatus: "cancelled", actorId: employeeId }),
       ]));
     await repository.updateCompanyStatus(teamCompanyIds[0]!, "blocked");
     await employee.get("/api/v1/team/orders").expect(401);

@@ -108,14 +108,25 @@ describe("team portal", () => {
     const { body: visible } = await employee.get("/api/v1/team/orders").expect(200);
     expect(visible.orders.map((order: { id: string }) => order.id)).toEqual([assignedOrder]);
     expect(visible.orders[0].scheduledTime).toBe("08:45");
+    expect(visible.orders[0].responsibleNames).toEqual(["Técnico Dois", "Técnico Um"]);
     const secondEmployee = request.agent(app);
     await secondEmployee.post("/api/v1/team/auth/login")
       .send({ companyCode: firstTeam.companyCode, login: "tecnico2", password }).expect(200);
     expect((await secondEmployee.get("/api/v1/team/orders").expect(200)).body.orders)
       .toMatchObject([{ id: assignedOrder }]);
+    await manager.put(`/api/v1/client/team/${secondEmployeeId}`)
+      .send({ ...secondInput, status: "blocked" }).expect(200);
+    expect((await employee.get("/api/v1/team/orders").expect(200)).body.orders[0].responsibleNames)
+      .toEqual(["Técnico Dois", "Técnico Um"]);
+    await manager.put(`/api/v1/client/team/${secondEmployeeId}`)
+      .send({ ...secondInput, status: "active" }).expect(200);
     await employee.get(`/api/v1/team/orders/${unassignedOrder}/events`).expect(404);
     await employee.patch(`/api/v1/team/orders/${unassignedOrder}/status`)
       .send({ status: "in_progress" }).expect(404);
+    await employee.patch(`/api/v1/team/orders/${unassignedOrder}/status`)
+      .send({ status: "cancelled" }).expect(404);
+    await employee.patch(`/api/v1/team/orders/${assignedOrder}/status`)
+      .send({ status: "cancelled" }).expect(409);
     await employee.patch(`/api/v1/team/orders/${assignedOrder}/status`)
       .send({ status: "completed" }).expect(409);
     await employee.patch(`/api/v1/team/orders/${assignedOrder}/status`)
@@ -138,6 +149,8 @@ describe("team portal", () => {
     expect((await employee.get("/api/v1/team/orders").expect(200)).body.orders).toHaveLength(2);
     await employee.patch(`/api/v1/team/orders/${assignedOrder}/status`)
       .send({ status: "completed" }).expect(403);
+    await employee.patch(`/api/v1/team/orders/${assignedOrder}/status`)
+      .send({ status: "cancelled" }).expect(403);
     await employee.post(`/api/v1/team/orders/${assignedOrder}/notes`)
       .send({ note: "Não permitido" }).expect(403);
     await manager.post(`/api/v1/client/team/${employeeId}/password`)
@@ -159,6 +172,8 @@ describe("team portal", () => {
       .send({ companyCode: otherTeam.companyCode, login: "tecnico", password }).expect(200);
     expect((await otherEmployee.get("/api/v1/team/orders").expect(200)).body.orders).toEqual([]);
     await otherEmployee.get(`/api/v1/team/orders/${assignedOrder}/events`).expect(404);
+    await otherEmployee.patch(`/api/v1/team/orders/${assignedOrder}/status`)
+      .send({ status: "cancelled" }).expect(404);
     await repository.updateCompanyStatus(companyIds[1]!, "blocked");
     await otherEmployee.get("/api/v1/team/orders").expect(401);
     await repository.updateCompanyStatus(companyIds[1]!, "active");
@@ -259,5 +274,18 @@ describe("team portal", () => {
     expect(closedAgain.closures).toHaveLength(2);
     expect(closedAgain.closures[0]).toEqual(closed.closures[0]);
     expect(closedAgain.closures[1].description).toBe("Atendimento reaberto");
+
+    const cancelledOrder = await createOrder([employeeId]);
+    const cancelledUrl = `/api/v1/team/orders/${cancelledOrder}/attendance`;
+    await employee.patch(`/api/v1/team/orders/${cancelledOrder}/status`).send({ status: "in_progress" }).expect(204);
+    const savedBeforeCancellation = (await employee.put(cancelledUrl).send(input).expect(200)).body.attendance;
+    await employee.patch(`/api/v1/team/orders/${cancelledOrder}/status`).send({ status: "cancelled" }).expect(204);
+    expect((await employee.get(cancelledUrl).expect(200)).body.attendance).toEqual(savedBeforeCancellation);
+    await employee.put(cancelledUrl).send({ ...input, previousRevision: savedBeforeCancellation.revision }).expect(409);
+    await employee.patch(`/api/v1/team/orders/${cancelledOrder}/status`).send({ status: "cancelled" }).expect(409);
+    expect((await employee.get(`/api/v1/team/orders/${cancelledOrder}/events`).expect(200)).body.events)
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ kind: "status", previousStatus: "in_progress", newStatus: "cancelled", actorId: employeeId }),
+      ]));
   }, 30_000);
 });

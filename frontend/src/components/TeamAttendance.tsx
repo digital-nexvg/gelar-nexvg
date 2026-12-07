@@ -9,9 +9,17 @@ type Props = {
   editable?: boolean;
   canClose?: boolean;
   onSaved?: (closed: boolean) => void;
+  startLabel?: string;
+  responsibleNames?: string[];
+  onBack?: () => void;
+  onCancelAttendance?: () => Promise<void>;
+  onDirtyChange?: (dirty: boolean) => void;
 };
 
-export function TeamAttendance({ orderId, manager = false, editable = false, canClose = false, onSaved }: Props) {
+export function TeamAttendance({
+  orderId, manager = false, editable = false, canClose = false, onSaved,
+  startLabel, responsibleNames, onBack, onCancelAttendance, onDirtyChange,
+}: Props) {
   const [description, setDescription] = useState("");
   const [photos, setPhotos] = useState<AttendancePhoto[]>([]);
   const [revision, setRevision] = useState<string | null>(null);
@@ -28,6 +36,23 @@ export function TeamAttendance({ orderId, manager = false, editable = false, can
   const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [savedSnapshot, setSavedSnapshot] = useState("");
+  const [confirmBack, setConfirmBack] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const dirty = loaded && (snapshot(description, photos) !== savedSnapshot || Boolean(cause || solution || signature.length));
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   useEffect(() => {
     let active = true;
@@ -40,6 +65,7 @@ export function TeamAttendance({ orderId, manager = false, editable = false, can
           setRevision(attendance.revision);
           setClosures(attendance.closures);
         }
+        setSavedSnapshot(snapshot(attendance?.description ?? "", attendance?.photos ?? []));
         setLoaded(true);
       }
     }).catch((requestError: unknown) => {
@@ -93,7 +119,9 @@ export function TeamAttendance({ orderId, manager = false, editable = false, can
       setPhotos(result.attendance.photos);
       setRevision(result.attendance.revision);
       setClosures(result.attendance.closures);
+      setSavedSnapshot(snapshot(result.attendance.description, result.attendance.photos));
       setClosing(false);
+      setConfirmCancel(false);
       setNotice(close ? "Atendimento salvo e OS encerrada." : "Atendimento salvo.");
       onSaved?.(close);
     } catch (requestError) {
@@ -103,9 +131,40 @@ export function TeamAttendance({ orderId, manager = false, editable = false, can
     }
   }
 
+  async function cancelAttendance() {
+    if (!onCancelAttendance) return;
+    setSaving(true);
+    setError("");
+    try {
+      await onCancelAttendance();
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <section className="team-attendance" aria-label="Atendimento">
-      <h3>Atendimento</h3>
+      {onBack ? (
+        <div className="team-portal__detail-heading">
+          <h2>Registrar atendimento</h2>
+          <button aria-label="Voltar aos detalhes da ordem" className="team-portal__icon team-portal__detail-close"
+            disabled={saving || reading} onClick={() => {
+              if (dirty) {
+                setConfirmBack(true);
+              } else onBack();
+            }} type="button"><span aria-hidden="true">×</span></button>
+        </div>
+      ) : <h3>Atendimento</h3>}
+      {onBack && startLabel ? <p><strong>Início do atendimento:</strong> {startLabel}</p> : null}
+      {confirmBack ? (
+        <div className="team-confirm" role="group" aria-label="Confirmar saída">
+          <p>Há alterações não salvas. Deseja descartá-las e voltar?</p>
+          <Button type="button" variant="secondary" onClick={() => setConfirmBack(false)}>Continuar editando</Button>
+          <Button type="button" onClick={onBack}>Descartar e voltar</Button>
+        </div>
+      ) : null}
       {loading ? <p role="status">Carregando atendimento...</p> : null}
       {error && !closing ? <p className="module-request-error" role="alert">{error}</p> : null}
       {!loading && !loaded ? (
@@ -127,6 +186,25 @@ export function TeamAttendance({ orderId, manager = false, editable = false, can
             </label>
             <p>Até 5 fotos JPEG, PNG ou WebP, de até 5 MB cada.</p>
             <PhotoList photos={photos} onRemove={(id) => setPhotos((current) => current.filter((photo) => photo.id !== id))} disabled={saving || reading || closing} />
+            {responsibleNames ? (
+              <div className="team-attendance__responsibles">
+                <strong>Técnicos responsáveis</strong>
+                <p>{responsibleNames.length ? responsibleNames.join(", ") : "Nenhum responsável atribuído."}</p>
+              </div>
+            ) : null}
+            {onCancelAttendance && !closing ? (
+              confirmCancel ? (
+                <div className="team-confirm" role="group" aria-label="Confirmar cancelamento">
+                  <p>Deseja cancelar esta OS? Os dados já salvos serão mantidos; alterações não salvas serão descartadas.</p>
+                  <Button disabled={saving || reading} type="button" variant="secondary" onClick={() => setConfirmCancel(false)}>Não, continuar atendimento</Button>
+                  <Button disabled={saving || reading} type="button" onClick={() => void cancelAttendance()}>
+                    {saving ? "Cancelando..." : "Sim, cancelar OS"}
+                  </Button>
+                </div>
+              ) : (
+                <Button disabled={saving || reading} type="button" variant="secondary" onClick={() => setConfirmCancel(true)}>Cancelar atendimento</Button>
+              )
+            ) : null}
             {!closing ? <details className="team-save-menu">
               <summary>Salvar atendimento <span aria-hidden="true">⌄</span></summary>
               <div>
@@ -238,4 +316,8 @@ function readPhoto(file: File): Promise<AttendancePhoto> {
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Não foi possível concluir a operação.";
+}
+
+function snapshot(description: string, photos: AttendancePhoto[]) {
+  return JSON.stringify([description, photos.map((photo) => photo.id)]);
 }

@@ -5,8 +5,8 @@ import { ModuleIcon } from "../components/ModuleIcon";
 import { TeamAttendance } from "../components/TeamAttendance";
 import { statusLabel, TeamEventList } from "../components/TeamOrderAssignment";
 import { ApiError } from "../services/api";
-import type { ServiceOrder } from "../services/operationsApi";
-import { teamApi, type TeamOrderEvent, type TeamSession } from "../services/teamApi";
+import { teamApi, type TeamOrderEvent, type TeamServiceOrder, type TeamSession } from "../services/teamApi";
+import { formatDateTime, teamOrderTimeLabels } from "../services/teamOrderTimes";
 import "../styles/team.css";
 
 export function TeamLoginPage() {
@@ -66,17 +66,22 @@ export function TeamLoginPage() {
 export function TeamPortalPage() {
   const navigate = useNavigate();
   const [session, setSession] = useState<TeamSession | null>(null);
-  const [orders, setOrders] = useState<ServiceOrder[]>([]);
+  const [orders, setOrders] = useState<TeamServiceOrder[]>([]);
   const [section, setSection] = useState<"pending" | "history">("pending");
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [view, setView] = useState<"details" | "attendance">("details");
   const detailRef = useRef<HTMLElement>(null);
   const selectedCardRef = useRef<HTMLButtonElement>(null);
   const [events, setEvents] = useState<TeamOrderEvent[]>([]);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const [eventsError, setEventsError] = useState("");
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [attendanceDirty, setAttendanceDirty] = useState(false);
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [sessionExpired, setSessionExpired] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -90,6 +95,10 @@ export function TeamPortalPage() {
   const historyOrders = matchingOrders.filter((order) => ["completed", "cancelled"].includes(order.status));
   const visibleOrders = section === "pending" ? pendingOrders : historyOrders;
   const selectedIsVisible = visibleOrders.some((order) => order.id === selectedId);
+  const showingDetail = Boolean(selectedOrder && selectedIsVisible);
+  const { startLabel, completionLabel } = teamOrderTimeLabels(
+    events, selectedOrder?.status, eventsLoading, Boolean(eventsError),
+  );
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
@@ -121,31 +130,58 @@ export function TeamPortalPage() {
   useEffect(() => {
     let active = true;
     setEvents([]);
+    setEventsError("");
     if (selectedId) {
+      setEventsLoading(true);
       teamApi.events(selectedId)
         .then((result) => { if (active) setEvents(result.events); })
-        .catch((requestError: unknown) => { if (active) setError(errorMessage(requestError)); });
+        .catch((requestError: unknown) => { if (active) setEventsError(errorMessage(requestError)); })
+        .finally(() => { if (active) setEventsLoading(false); });
+    } else {
+      setEventsLoading(false);
     }
     return () => { active = false; };
   }, [selectedId, revision]);
 
   useEffect(() => {
     if (selectedId) detailRef.current?.scrollIntoView({ block: "start" });
-  }, [selectedId]);
+  }, [selectedId, view]);
 
-  async function updateStatus(status: "in_progress" | "waiting_parts" | "completed") {
+  async function updateStatus(status: "in_progress" | "waiting_parts") {
     if (!selectedOrder) return;
     setSaving(true);
     setError("");
     try {
       await teamApi.updateStatus(selectedOrder.id, status);
-      if (status === "completed") setSection("history");
+      setOrders((current) => current.map((order) => order.id === selectedOrder.id ? { ...order, status } : order));
+      setEventsLoading(true);
       setRevision((value) => value + 1);
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
       setSaving(false);
     }
+  }
+
+  async function cancelAttendance() {
+    if (!selectedOrder) throw new Error("Ordem não encontrada.");
+    await teamApi.updateStatus(selectedOrder.id, "cancelled");
+    setOrders((current) => current.map((order) => order.id === selectedOrder.id ? { ...order, status: "cancelled" } : order));
+    setSection("history");
+    setSelectedId(null);
+    setView("details");
+    setNote("");
+    setNotice("OS cancelada e movida para o histórico.");
+    setRevision((value) => value + 1);
+  }
+
+  function closeDetails() {
+    if (note.trim() && !window.confirm("A observação ainda não foi registrada. Deseja descartá-la e voltar?")) return;
+    const card = selectedCardRef.current;
+    setSelectedId(null);
+    setView("details");
+    setNote("");
+    window.requestAnimationFrame(() => card?.focus());
   }
 
   async function addNote(event: FormEvent<HTMLFormElement>) {
@@ -165,6 +201,7 @@ export function TeamPortalPage() {
   }
 
   async function logout() {
+    if ((attendanceDirty || note.trim()) && !window.confirm("Há alterações não salvas no atendimento. Deseja descartá-las e sair?")) return;
     setError("");
     try {
       await teamApi.logout();
@@ -182,7 +219,7 @@ export function TeamPortalPage() {
           aria-expanded={searchOpen}
           aria-label={searchOpen ? "Fechar busca" : "Buscar ordens"}
           className="team-portal__icon"
-          disabled={!session}
+          disabled={!session || showingDetail}
           onClick={() => {
             setSearchOpen((open) => !open);
             if (searchOpen) setSearch("");
@@ -196,7 +233,7 @@ export function TeamPortalPage() {
           <button
             aria-label="Atualizar atendimentos"
             className="team-portal__icon"
-            disabled={loading || saving}
+            disabled={loading || saving || (showingDetail && view === "attendance")}
             onClick={() => { setError(""); setLoading(true); setRevision((value) => value + 1); }}
             type="button"
           >
@@ -235,11 +272,12 @@ export function TeamPortalPage() {
         </div>
       ) : null}
       {error ? <p className="module-request-error" role="alert">{error}</p> : null}
+      {notice ? <p className="team-notice" role="status">{notice}</p> : null}
       {sessionExpired ? <p><Link to="/equipe/login">Entrar novamente</Link></p> : null}
       {loading ? <p role="status">Carregando atendimentos...</p> : null}
       {session ? (
         <>
-          <section className="panel team-panel">
+          <section className="panel team-panel" hidden={showingDetail}>
             <h1>Ordens de serviço</h1>
             <div className="team-order-tabs" role="group" aria-label="Filtrar ordens de serviço">
               <button aria-pressed={section === "pending"} onClick={() => {
@@ -261,7 +299,10 @@ export function TeamPortalPage() {
                   <button className="team-order-card" key={order.id}
                     aria-pressed={selectedId === order.id}
                     ref={selectedId === order.id ? selectedCardRef : undefined}
-                    onClick={() => { setSelectedId(order.id); setNote(""); setError(""); }}
+                    onClick={() => {
+                      setSelectedId(order.id); setView("details"); setNote(""); setError(""); setNotice(""); setEventsLoading(true);
+                      setSearchOpen(false); setSearch("");
+                    }}
                     type="button">
                     <strong>{order.number} · {order.customerName}</strong>
                     <span className="team-order-card__meta">
@@ -278,29 +319,27 @@ export function TeamPortalPage() {
               </div>
             )}
           </section>
-          {selectedOrder && selectedIsVisible ? (
+          {selectedOrder && selectedIsVisible && view === "details" ? (
             <section className="panel team-panel team-portal__detail" ref={detailRef}>
               <div className="team-portal__detail-heading">
                 <h2>{selectedOrder.number} · {selectedOrder.customerName}</h2>
-                {section === "history" ? (
                   <button
                     aria-label="Fechar detalhes da ordem"
                     className="team-portal__icon team-portal__detail-close"
                     disabled={saving}
-                    onClick={() => {
-                      selectedCardRef.current?.focus();
-                      setSelectedId(null);
-                      setNote("");
-                    }}
+                    onClick={closeDetails}
                     type="button"
                   >
                     <span aria-hidden="true">×</span>
                   </button>
-                ) : null}
               </div>
               <p><strong>Status:</strong> {statusLabel(selectedOrder.status)}</p>
+              <p><strong>Início do atendimento:</strong> {startLabel}</p>
+              <p><strong>Encerramento da OS:</strong> {completionLabel}</p>
+              <p><strong>Cliente:</strong> {selectedOrder.customerName}</p>
               <p><strong>Telefone:</strong> {selectedOrder.phone}</p>
               <p><strong>Endereço:</strong> {selectedOrder.address}</p>
+              <p><strong>Abertura do chamado:</strong> {formatDateTime(selectedOrder.createdAt)}</p>
               <p><strong>Previsão:</strong> {selectedOrder.date.split("-").reverse().join("/")}{selectedOrder.scheduledTime ? ` às ${selectedOrder.scheduledTime}` : ""}</p>
               <p><strong>Equipamento:</strong> {selectedOrder.equipment}</p>
               <p><strong>Problema:</strong> {selectedOrder.problem || "Não informado."}</p>
@@ -320,28 +359,54 @@ export function TeamPortalPage() {
                   ) : null}
                 </div>
               ) : null}
+              {eventsError ? (
+                <div className="team-confirm" role="alert">
+                  <p>{eventsError}</p>
+                  <Button type="button" variant="secondary" onClick={() => setRevision((value) => value + 1)}>Tentar carregar histórico novamente</Button>
+                </div>
+              ) : null}
+              <details className="team-order-history">
+                <summary>Histórico do atendimento <span aria-hidden="true">⌄</span></summary>
+                <TeamAttendance key={selectedOrder.id} orderId={selectedOrder.id} />
+                {session.employee.permissions.addNotes ? (
+                  <form className="team-form" onSubmit={(event) => void addNote(event)}>
+                    <label>Observação do atendimento
+                      <textarea maxLength={2000} onChange={(event) => setNote(event.target.value)} required rows={3} value={note} />
+                    </label>
+                    <Button disabled={saving} type="submit">Registrar observação</Button>
+                  </form>
+                ) : null}
+                {eventsLoading ? <p role="status">Carregando histórico...</p> : eventsError ? null : <TeamEventList events={events} />}
+              </details>
+              {selectedOrder.status === "in_progress" && session.employee.permissions.addNotes ? (
+                <Button className="team-register-button" disabled={saving} type="button" onClick={() => setView("attendance")}>
+                  Registrar atendimento <span aria-hidden="true">→</span>
+                </Button>
+              ) : null}
+            </section>
+          ) : null}
+          {selectedOrder && selectedIsVisible && view === "attendance" ? (
+            <section className="panel team-panel team-portal__detail" ref={detailRef}>
               <TeamAttendance
                 key={selectedOrder.id}
                 orderId={selectedOrder.id}
                 editable={selectedOrder.status === "in_progress" && session.employee.permissions.addNotes}
                 canClose={session.employee.permissions.updateStatus}
+                startLabel={startLabel}
+                responsibleNames={selectedOrder.responsibleNames}
+                onBack={() => setView("details")}
+                onDirtyChange={setAttendanceDirty}
+                onCancelAttendance={session.employee.permissions.updateStatus ? cancelAttendance : undefined}
                 onSaved={(closed) => {
                   if (closed) {
                     setOrders((current) => current.map((order) => order.id === selectedOrder.id ? { ...order, status: "completed" } : order));
                     setSection("history");
+                    setView("details");
+                    setEventsLoading(true);
                   }
                   setRevision((value) => value + 1);
                 }}
               />
-              {session.employee.permissions.addNotes ? (
-                <form className="team-form" onSubmit={(event) => void addNote(event)}>
-                  <label>Observação do atendimento
-                    <textarea maxLength={2000} onChange={(event) => setNote(event.target.value)} required rows={3} value={note} />
-                  </label>
-                  <Button disabled={saving} type="submit">Registrar observação</Button>
-                </form>
-              ) : null}
-              <TeamEventList events={events} />
             </section>
           ) : null}
         </>
