@@ -23,25 +23,31 @@
     />
     <title>NEXVG HUB | Plataforma de Gestão Empresarial</title>
     <script>
-      const isAdminPath =
-        window.location.pathname === "/admin" ||
-        window.location.pathname.startsWith("/admin/");
       const manifestLink = document.createElement("link");
       manifestLink.rel = "manifest";
-      manifestLink.href = isAdminPath
-        ? "/admin-manifest.webmanifest"
-        : "/manifest.webmanifest";
       document.head.append(manifestLink);
 
-      if (isAdminPath) {
-        document.title = "NEXVG HUB | Plataforma de Gestão Empresarial";
+      function updateInstallMetadata() {
+        const path = window.location.pathname;
+        const isTeamPath = path === "/equipe" || path.startsWith("/equipe/");
+        const isAdminPath = path === "/admin" || path.startsWith("/admin/");
+        manifestLink.href = isTeamPath
+          ? "/team-manifest.webmanifest"
+          : isAdminPath ? "/admin-manifest.webmanifest" : "/manifest.webmanifest";
+        const title = isTeamPath
+          ? "EquipeOS | NEXVG Hub"
+          : "NEXVG HUB | Plataforma de Gestão Empresarial";
+        document.title = title;
         const appTitle = document.querySelector(
           'meta[name="apple-mobile-web-app-title"]',
         );
         if (appTitle) {
-          appTitle.content = "NEXVG HUB | Plataforma de Gestão Empresarial";
+          appTitle.content = isTeamPath ? "EquipeOS" : title;
         }
       }
+
+      updateInstallMetadata();
+      window.addEventListener("nexvg:route-change", updateInstallMetadata);
     </script>
   </head>
   <body>

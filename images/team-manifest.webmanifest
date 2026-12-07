@@ -1,0 +1,25 @@
+{
+  "id": "/equipe/login",
+  "name": "EquipeOS | NEXVG Hub",
+  "short_name": "EquipeOS",
+  "description": "Portal da Equipe para os atendimentos do NEXVG Hub.",
+  "start_url": "/equipe/login",
+  "scope": "/equipe",
+  "display": "standalone",
+  "background_color": "#071824",
+  "theme_color": "#071824",
+  "icons": [
+    {
+      "src": "/favicon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

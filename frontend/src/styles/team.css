@@ -647,6 +647,18 @@
   overflow-wrap: anywhere;
 }
 
+.team-portal__detail-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.team-portal__detail-close {
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
 .team-portal__icon:focus-visible,
 .team-portal__search input:focus-visible,
 .team-order-tabs button:focus-visible,

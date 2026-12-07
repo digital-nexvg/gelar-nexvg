@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AdminLayout } from "../layouts/AdminLayout";
 import { CompanyLayout } from "../layouts/CompanyLayout";
 import { AccessLayout } from "../layouts/AccessLayout";
@@ -26,6 +27,7 @@ import { APP_ROUTES, REGISTRATION_OPTIONS } from "../types/navigation";
 export function AppRouter() {
   return (
     <BrowserRouter>
+      <InstallMetadata />
       <Routes>
         <Route path={APP_ROUTES.access} element={<AccessLayout />}>
           <Route index element={<LoginPage />} />
@@ -101,4 +103,12 @@ export function AppRouter() {
       </Routes>
     </BrowserRouter>
   );
+}
+
+function InstallMetadata() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.dispatchEvent(new Event("nexvg:route-change"));
+  }, [pathname]);
+  return null;
 }

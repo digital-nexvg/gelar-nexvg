@@ -72,6 +72,7 @@ export function TeamPortalPage() {
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const detailRef = useRef<HTMLElement>(null);
+  const selectedCardRef = useRef<HTMLButtonElement>(null);
   const [events, setEvents] = useState<TeamOrderEvent[]>([]);
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
@@ -259,6 +260,7 @@ export function TeamPortalPage() {
                 {visibleOrders.map((order) => (
                   <button className="team-order-card" key={order.id}
                     aria-pressed={selectedId === order.id}
+                    ref={selectedId === order.id ? selectedCardRef : undefined}
                     onClick={() => { setSelectedId(order.id); setNote(""); setError(""); }}
                     type="button">
                     <strong>{order.number} · {order.customerName}</strong>
@@ -278,7 +280,24 @@ export function TeamPortalPage() {
           </section>
           {selectedOrder && selectedIsVisible ? (
             <section className="panel team-panel team-portal__detail" ref={detailRef}>
-              <h2>{selectedOrder.number} · {selectedOrder.customerName}</h2>
+              <div className="team-portal__detail-heading">
+                <h2>{selectedOrder.number} · {selectedOrder.customerName}</h2>
+                {section === "history" ? (
+                  <button
+                    aria-label="Fechar detalhes da ordem"
+                    className="team-portal__icon team-portal__detail-close"
+                    disabled={saving}
+                    onClick={() => {
+                      selectedCardRef.current?.focus();
+                      setSelectedId(null);
+                      setNote("");
+                    }}
+                    type="button"
+                  >
+                    <span aria-hidden="true">×</span>
+                  </button>
+                ) : null}
+              </div>
               <p><strong>Status:</strong> {statusLabel(selectedOrder.status)}</p>
               <p><strong>Telefone:</strong> {selectedOrder.phone}</p>
               <p><strong>Endereço:</strong> {selectedOrder.address}</p>
