@@ -382,7 +382,10 @@ export class OperationalService {
     });
   }
 
-  async getDashboard(companyId: string) {
+  async getDashboard(
+    companyId: string,
+    month = new Date().toISOString().slice(0, 7),
+  ) {
     const [
       customers,
       entries,
@@ -398,7 +401,6 @@ export class OperationalService {
       this.repository.listInventoryItems(companyId),
       this.repository.listServiceOrderMaterials(companyId),
     ]);
-    const month = new Date().toISOString().slice(0, 7);
     const monthlyIncome = sumAmounts(
       entries.filter(
         (entry) => entry.kind === "income" && entry.dueDate.startsWith(month),

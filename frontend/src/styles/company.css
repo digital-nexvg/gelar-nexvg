@@ -296,6 +296,30 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+.finance-month-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+.finance-month-filter label {
+  color: var(--color-ink);
+  font-weight: 650;
+}
+
+.finance-month-filter input {
+  min-height: 2.5rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--company-line);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  font: inherit;
+}
+
 .metric-card {
   display: grid;
   min-width: 0;
@@ -1204,7 +1228,8 @@
 
   .overview-grid,
   .metrics-grid,
-  .metrics-grid--four {
+  .metrics-grid--four,
+  .metrics-grid--five {
     grid-template-columns: minmax(0, 1fr);
   }
 

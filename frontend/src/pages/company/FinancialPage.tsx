@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { MetricCard } from "../../components/MetricCard";
 import { PageHeader } from "../../components/PageHeader";
@@ -43,38 +43,66 @@ export function FinancialPage() {
   const isAutomotive = sessionUser.company.segment === "automotive";
   const isAesthetics = sessionUser.company.segment === "aesthetics";
   const [activeView, setActiveView] = useState<FinanceView>("receivables");
+  const [selectedMonth, setSelectedMonth] = useState(
+    () => new Date().toISOString().slice(0, 7),
+  );
   const [entries, setEntries] = useState<FinanceEntry[]>([]);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [summaryMonth, setSummaryMonth] = useState("");
   const [loading, setLoading] = useState(true);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const requestId = useRef(0);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [editingServiceDateId, setEditingServiceDateId] = useState<string | null>(null);
   const [serviceDateDrafts, setServiceDateDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
 
   const loadData = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     setError("");
+    setLoading(true);
+    if (!selectedMonth) {
+      setLoading(false);
+      setSummary(null);
+      return;
+    }
     try {
       const [financeEntries, dashboard] = await Promise.all([
         operationsApi.getFinancialEntries(),
-        operationsApi.getDashboard(),
+        operationsApi.getDashboard(selectedMonth),
       ]);
-      setEntries(financeEntries);
-      setSummary(dashboard);
+      if (currentRequest === requestId.current) {
+        setEntries(financeEntries);
+        setSummary(dashboard);
+        setSummaryMonth(selectedMonth);
+      }
     } catch (requestError) {
-      setError(getErrorMessage(requestError));
+      if (currentRequest === requestId.current) {
+        setSummary(null);
+        setError(getErrorMessage(requestError));
+      }
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) {
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [selectedMonth]);
 
   useEffect(() => {
     void loadData();
-  }, [loadData]);
+    return () => {
+      requestId.current += 1;
+    };
+  }, [loadData, refreshVersion]);
 
+  const monthEntries = selectedMonth
+    ? entries.filter((entry) => entry.dueDate.startsWith(`${selectedMonth}-`))
+    : [];
+  const monthSummary = summaryMonth === selectedMonth ? summary : null;
   const visibleEntries =
     activeView === "cashflow"
-      ? entries
-      : entries.filter((entry) =>
+      ? monthEntries
+      : monthEntries.filter((entry) =>
           activeView === "receivables"
             ? entry.kind === "income"
             : entry.kind === "expense",
@@ -85,7 +113,7 @@ export function FinancialPage() {
     setError("");
     try {
       await operationsApi.updateFinancialEntryStatus(entryId, "paid");
-      await loadData();
+      setRefreshVersion((version) => version + 1);
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -110,7 +138,7 @@ export function FinancialPage() {
         delete nextDrafts[entryId];
         return nextDrafts;
       });
-      await loadData();
+      setRefreshVersion((version) => version + 1);
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -134,24 +162,63 @@ export function FinancialPage() {
         }
       />
 
-      <section className="metrics-grid" aria-label="Resumo financeiro">
+      <div className="finance-month-filter">
+        <label htmlFor="finance-month">Mês de referência</label>
+        <input
+          id="finance-month"
+          onChange={(event) => setSelectedMonth(event.target.value)}
+          type="month"
+          value={selectedMonth}
+        />
+        <span>
+          Por vencimento, incluindo lançamentos pendentes. Os resultados são
+          atualizados conforme os lançamentos mudam.
+        </span>
+      </div>
+
+      <section
+        className="metrics-grid metrics-grid--five"
+        aria-label="Resumo financeiro do mês selecionado"
+      >
         <MetricCard
           label="Receitas no mês"
-          value={summary ? currency.format(summary.monthlyIncome) : "—"}
+          value={
+            monthSummary ? currency.format(monthSummary.monthlyIncome) : "—"
+          }
           detail="Conforme vencimento dos lançamentos"
           tone="teal"
         />
         <MetricCard
           label="Despesas no mês"
-          value={summary ? currency.format(summary.monthlyExpenses) : "—"}
+          value={
+            monthSummary ? currency.format(monthSummary.monthlyExpenses) : "—"
+          }
           detail="Contas e custos operacionais"
           tone="amber"
         />
         <MetricCard
           label="Saldo projetado"
-          value={summary ? currency.format(summary.projectedBalance) : "—"}
+          value={
+            monthSummary ? currency.format(monthSummary.projectedBalance) : "—"
+          }
           detail="Receitas menos despesas no mês"
           tone="blue"
+        />
+        <MetricCard
+          label="Materiais no mês"
+          value={
+            monthSummary
+              ? currency.format(monthSummary.monthlyMaterialCosts)
+              : "—"
+          }
+          detail="Custos de materiais vinculados"
+          tone="amber"
+        />
+        <MetricCard
+          label="Lucro líquido no mês"
+          value={monthSummary ? currency.format(monthSummary.netProfit) : "—"}
+          detail="Receitas menos despesas e materiais"
+          tone={monthSummary && monthSummary.netProfit < 0 ? "amber" : "teal"}
         />
       </section>
 
@@ -321,7 +388,9 @@ export function FinancialPage() {
               {!loading && visibleEntries.length === 0 ? (
                 <tr>
                   <td className="table-empty" colSpan={activeView === "cashflow" ? 7 : 6}>
-                    Nenhum lançamento neste filtro.
+                    {selectedMonth
+                      ? "Nenhum lançamento neste filtro."
+                      : "Selecione um mês para consultar os lançamentos."}
                   </td>
                 </tr>
               ) : null}
@@ -336,7 +405,7 @@ export function FinancialPage() {
           </table>
         </div>
         <p className="panel__footnote">
-          Lançamentos persistidos no armazenamento local de desenvolvimento.
+          Os lançamentos do mês selecionado permanecem disponíveis para consulta.
         </p>
       </section>
     </div>

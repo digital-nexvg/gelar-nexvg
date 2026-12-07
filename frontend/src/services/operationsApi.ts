@@ -199,9 +199,10 @@ export type DashboardSummary = {
 };
 
 export const operationsApi = {
-  async getDashboard() {
+  async getDashboard(month?: string) {
+    const query = month ? `?month=${encodeURIComponent(month)}` : "";
     const response = await apiRequest<{ summary: DashboardSummary }>(
-      "/client/dashboard",
+      `/client/dashboard${query}`,
     );
     return response.summary;
   },

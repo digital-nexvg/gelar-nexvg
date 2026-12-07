@@ -571,6 +571,59 @@ describe("authentication and company access", () => {
       .get("/api/v1/client/inventory/items")
       .expect(200);
     expect(unchangedInventory.body.items[0].quantity).toBe(18);
+
+    const previousMonth = new Date();
+    previousMonth.setUTCDate(1);
+    previousMonth.setUTCMonth(previousMonth.getUTCMonth() - 1);
+    const previousDate = previousMonth.toISOString().slice(0, 10);
+    const previousMonthKey = previousDate.slice(0, 7);
+    await clientAgent
+      .post("/api/v1/client/financial-entries")
+      .send({
+        customerId: createdCustomer.body.customer.id,
+        description: "Serviço em mês anterior",
+        kind: "income",
+        category: "service",
+        amount: 300,
+        dueDate: previousDate,
+        serviceDate: previousDate,
+        serviceOrderId: serviceOrder.body.order.id,
+        materials: [{ itemId: inventoryItem.body.item.id, quantity: 1 }],
+      })
+      .expect(201);
+    await clientAgent
+      .post("/api/v1/client/financial-entries")
+      .send({
+        counterparty: "Fornecedor de teste",
+        description: "Despesa em mês anterior",
+        kind: "expense",
+        category: "other",
+        amount: 40,
+        dueDate: previousDate,
+      })
+      .expect(201);
+    const historicalDashboard = await clientAgent
+      .get(`/api/v1/client/dashboard?month=${previousMonthKey}`)
+      .expect(200);
+    expect(historicalDashboard.body.summary).toMatchObject({
+      monthlyIncome: 300,
+      monthlyExpenses: 40,
+      monthlyMaterialCosts: 10.5,
+      projectedBalance: 260,
+      netProfit: 249.5,
+    });
+    const currentDashboard = await clientAgent
+      .get("/api/v1/client/dashboard")
+      .expect(200);
+    expect(currentDashboard.body.summary).toMatchObject({
+      monthlyIncome: 1450,
+      monthlyExpenses: 50,
+      monthlyMaterialCosts: 21,
+      netProfit: 1379,
+    });
+    await clientAgent
+      .get("/api/v1/client/dashboard?month=2026-13")
+      .expect(400);
   });
 
   it("creates an aesthetics clinic and records procedures with the shared backend", async () => {

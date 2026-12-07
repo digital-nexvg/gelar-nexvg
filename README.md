@@ -73,6 +73,8 @@ Para habilitar o envio dos links, configure `RESEND_API_KEY`, `RESEND_FROM_EMAIL
 
 As rotas empresariais usam a empresa vinculada à sessão validada no backend. Os registros são isolados por empresa. No cadastro de cliente, somente o nome é obrigatório; e-mail, telefone, documento e endereço são opcionais. Para o segmento automotivo, também é possível registrar placa, marca, modelo, ano e cor do veículo. A interface de estética adapta cadastros e linguagem para clientes, procedimentos, agenda e produtos/insumos. Receitas, ordens e agendamentos precisam ser associados a um cliente cadastrado; o estoque inicial cria uma movimentação de entrada, e o backend impede saídas maiores que o saldo disponível.
 
+No financeiro, o filtro de mês consulta os lançamentos pelo vencimento, incluindo os pendentes, e mostra receitas, despesas, saldo projetado, custos de materiais e lucro líquido. O histórico é calculado a partir dos dados armazenados e reflete alterações posteriores; não é um fechamento mensal imutável.
+
 Agendamentos aceitam recorrência a cada 15 ou 30 dias, ou 3 ou 6 meses. A regra não tem data final; a API expande as ocorrências numa janela móvel dos próximos 2 meses e oculta da agenda as datas passadas ou além da janela, sem apagar os registros nem armazenar infinitas ocorrências.
 
 Endpoints operacionais do portal empresarial:

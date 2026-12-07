@@ -6,8 +6,10 @@ import type { OperationalService } from "../services/OperationalService.js";
 export function createOperationalController(service: OperationalService) {
   return {
     dashboard: async (request: Request, response: Parameters<RequestHandler>[1]) => {
+      const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional()
+        .parse(request.query.month);
       response.json({
-        summary: await service.getDashboard(getCompanyId(request)),
+        summary: await service.getDashboard(getCompanyId(request), month),
       });
     },
     listCustomers: async (request: Request, response: Parameters<RequestHandler>[1]) => {
