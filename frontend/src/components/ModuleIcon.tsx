@@ -7,7 +7,10 @@ export type ModuleIconName =
   | "finance"
   | "orders"
   | "schedule"
-  | "inventory";
+  | "inventory"
+  | "search"
+  | "refresh"
+  | "profile";
 
 const iconShapes: Record<ModuleIconName, ReactNode> = {
   registration: (
@@ -54,6 +57,24 @@ const iconShapes: Record<ModuleIconName, ReactNode> = {
     <>
       <path d="m12 3 9 5-9 5-9-5 9-5Z" />
       <path d="m3 12 9 5 9-5M3 16l9 5 9-5M12 13v8" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m16 16 4 4" />
+    </>
+  ),
+  refresh: (
+    <>
+      <path d="M20 7v5h-5M4 17v-5h5" />
+      <path d="M5.5 9a7 7 0 0 1 11.6-2L20 12M4 12l2.9 5a7 7 0 0 0 11.6-2" />
+    </>
+  ),
+  profile: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M5 21v-1a7 7 0 0 1 14 0v1" />
     </>
   ),
 };

@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Brand } from "../components/Brand";
 import { Button } from "../components/Button";
+import { ModuleIcon } from "../components/ModuleIcon";
 import { statusLabel, TeamEventList } from "../components/TeamOrderAssignment";
 import { ApiError } from "../services/api";
 import type { ServiceOrder } from "../services/operationsApi";
@@ -66,7 +67,11 @@ export function TeamPortalPage() {
   const navigate = useNavigate();
   const [session, setSession] = useState<TeamSession | null>(null);
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
+  const [section, setSection] = useState<"pending" | "history">("pending");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const detailRef = useRef<HTMLElement>(null);
   const [events, setEvents] = useState<TeamOrderEvent[]>([]);
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
@@ -75,6 +80,17 @@ export function TeamPortalPage() {
   const [sessionExpired, setSessionExpired] = useState(false);
   const [revision, setRevision] = useState(0);
   const selectedOrder = orders.find((order) => order.id === selectedId);
+  const query = normalizeSearch(search.trim());
+  const matchingOrders = query ? orders.filter((order) =>
+    [order.number, order.customerName, order.phone, order.address, order.equipment, order.problem, statusLabel(order.status)]
+      .some((value) => normalizeSearch(value).includes(query)),
+  ) : orders;
+  const pendingOrders = matchingOrders.filter((order) => !["completed", "cancelled"].includes(order.status));
+  const historyOrders = matchingOrders.filter((order) => ["completed", "cancelled"].includes(order.status));
+  const visibleOrders = section === "pending" ? pendingOrders : historyOrders;
+  const selectedIsVisible = visibleOrders.some((order) => order.id === selectedId);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
   useEffect(() => {
     let active = true;
@@ -83,6 +99,7 @@ export function TeamPortalPage() {
         if (active) {
           setSession(currentSession);
           setOrders(result.orders);
+          setSessionExpired(false);
         }
       })
       .catch((requestError: unknown) => {
@@ -111,12 +128,17 @@ export function TeamPortalPage() {
     return () => { active = false; };
   }, [selectedId, revision]);
 
+  useEffect(() => {
+    if (selectedId) detailRef.current?.scrollIntoView({ block: "start" });
+  }, [selectedId]);
+
   async function updateStatus(status: "in_progress" | "waiting_parts" | "completed") {
     if (!selectedOrder) return;
     setSaving(true);
     setError("");
     try {
       await teamApi.updateStatus(selectedOrder.id, status);
+      if (status === "completed") setSection("history");
       setRevision((value) => value + 1);
     } catch (requestError) {
       setError(errorMessage(requestError));
@@ -154,35 +176,107 @@ export function TeamPortalPage() {
   return (
     <main className="team-portal">
       <header className="team-portal__header">
-        <Brand subtitle="Portal da Equipe" />
-        {session ? <Button type="button" variant="secondary" onClick={() => void logout()}>Sair</Button> : null}
+        <button
+          aria-controls={searchOpen ? "team-order-search" : undefined}
+          aria-expanded={searchOpen}
+          aria-label={searchOpen ? "Fechar busca" : "Buscar ordens"}
+          className="team-portal__icon"
+          disabled={!session}
+          onClick={() => {
+            setSearchOpen((open) => !open);
+            if (searchOpen) setSearch("");
+          }}
+          type="button"
+        >
+          <ModuleIcon name="search" />
+        </button>
+        <img className="team-portal__logo" src="/logo.jpg" alt="NEXVG Hub" />
+        <div className="team-portal__header-actions">
+          <button
+            aria-label="Atualizar atendimentos"
+            className="team-portal__icon"
+            disabled={loading || saving}
+            onClick={() => { setError(""); setLoading(true); setRevision((value) => value + 1); }}
+            type="button"
+          >
+            <ModuleIcon name="refresh" />
+          </button>
+          {session ? (
+            <details className="team-profile" onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector("summary")?.focus();
+              }
+            }}>
+              <summary aria-label="Minha conta" className="team-portal__icon">
+                <ModuleIcon name="profile" />
+              </summary>
+              <div className="team-profile__menu">
+                <span>Funcionário</span>
+                <strong>{session.employee.name}</strong>
+                <Button type="button" variant="secondary" onClick={() => void logout()}>Sair do acesso</Button>
+              </div>
+            </details>
+          ) : null}
+        </div>
       </header>
+      {searchOpen ? (
+        <div className="team-portal__search" id="team-order-search">
+          <label htmlFor="team-order-search-input">Buscar ordens de serviço</label>
+          <input
+            autoFocus
+            id="team-order-search-input"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Número, cliente, endereço..."
+            type="search"
+            value={search}
+          />
+        </div>
+      ) : null}
       {error ? <p className="module-request-error" role="alert">{error}</p> : null}
       {sessionExpired ? <p><Link to="/equipe/login">Entrar novamente</Link></p> : null}
       {loading ? <p role="status">Carregando atendimentos...</p> : null}
       {session ? (
         <>
-          <div className="team-portal__welcome">
-            <h1>Olá, {session.employee.name}</h1>
-            <p>{session.company.name} · Atendimentos disponíveis</p>
-          </div>
           <section className="panel team-panel">
-            <h2>Ordens de serviço</h2>
-            {orders.length === 0 ? <p>Nenhuma ordem disponível.</p> : (
+            <h1>Ordens de serviço</h1>
+            <div className="team-order-tabs" role="group" aria-label="Filtrar ordens de serviço">
+              <button aria-pressed={section === "pending"} onClick={() => {
+                if (section !== "pending") { setSection("pending"); setSelectedId(null); setNote(""); }
+              }} type="button">
+                Pendentes <span>{pendingOrders.length}</span>
+              </button>
+              <button aria-pressed={section === "history"} onClick={() => {
+                if (section !== "history") { setSection("history"); setSelectedId(null); setNote(""); }
+              }} type="button">
+                Histórico <span>{historyOrders.length}</span>
+              </button>
+            </div>
+            {visibleOrders.length === 0 ? (
+              <p>{query ? "Nenhuma ordem encontrada nesta seção." : section === "pending" ? "Nenhuma ordem pendente." : "Nenhuma ordem no histórico."}</p>
+            ) : (
               <div className="team-order-list">
-                {orders.map((order) => (
+                {visibleOrders.map((order) => (
                   <button className="team-order-card" key={order.id}
+                    aria-pressed={selectedId === order.id}
                     onClick={() => { setSelectedId(order.id); setNote(""); setError(""); }}
                     type="button">
                     <strong>{order.number} · {order.customerName}</strong>
-                    <span>{order.address} · {statusLabel(order.status)}</span>
+                    <span className="team-order-card__meta">
+                      <span>{statusLabel(order.status)}</span>
+                      <time dateTime={order.date}>{order.date.split("-").reverse().join("/")}</time>
+                      {section === "pending" && order.date < today ? (
+                        <span className="team-order-card__overdue">Atrasada</span>
+                      ) : null}
+                    </span>
+                    <span>{order.address}</span>
                   </button>
                 ))}
               </div>
             )}
           </section>
-          {selectedOrder ? (
-            <section className="panel team-panel">
+          {selectedOrder && selectedIsVisible ? (
+            <section className="panel team-panel team-portal__detail" ref={detailRef}>
               <h2>{selectedOrder.number} · {selectedOrder.customerName}</h2>
               <p><strong>Status:</strong> {statusLabel(selectedOrder.status)}</p>
               <p><strong>Telefone:</strong> {selectedOrder.phone}</p>
@@ -227,4 +321,8 @@ export function TeamPortalPage() {
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Não foi possível concluir a operação.";
+}
+
+function normalizeSearch(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
