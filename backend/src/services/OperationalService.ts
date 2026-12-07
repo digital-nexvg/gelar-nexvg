@@ -276,6 +276,7 @@ export class OperationalService {
         : input.equipment,
       address: input.address,
       date: input.date,
+      scheduledTime: input.scheduledTime,
       priority: input.priority,
       problem: input.problem,
       status: "open",

@@ -79,6 +79,8 @@ Para empresas de climatização e refrigeração, o módulo **Equipe** permite c
 
 No portal da equipe, as ordens estão divididas entre pendentes e histórico, que inclui as concluídas e canceladas. A busca filtra as duas seções por número, cliente e outros dados da ordem; o cabeçalho também permite atualizar os atendimentos e sair pelo menu do funcionário.
 
+Ao abrir uma ordem de climatização, o telefone e o endereço do cliente são sugeridos e podem ser alterados para o atendimento. A ordem permite registrar data e horário previstos e não exige problema relatado. A previsão é informativa e não cria um agendamento na agenda.
+
 No PostgreSQL, funcionários, sessões, atribuições e histórico ficam no banco da empresa; a resolução do código usa o registro central, sem provisionar novos bancos. No armazenamento JSON de desenvolvimento, os mesmos registros são isolados logicamente por empresa. Os horários de início e conclusão podem ser consultados nos eventos de mudança de status. Fotografias, assinatura do cliente, formulários técnicos e subdomínios ainda não estão implementados.
 
 Na migração do JSON para PostgreSQL, funcionários, atribuições e histórico são preservados; sessões da equipe não são migradas e os funcionários precisam entrar novamente. A importação da equipe não restaura atribuições já modificadas no PostgreSQL em execuções repetidas; se os dados da equipe no JSON mudarem após a importação, a migração informa conflito.

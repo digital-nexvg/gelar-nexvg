@@ -1538,6 +1538,7 @@ type ServiceOrderRow = TenantRow & {
   equipment: string;
   address: string;
   date: Date | string;
+  scheduled_time: string | null;
   priority: string;
   problem: string;
   status: string;
@@ -1764,6 +1765,7 @@ function mapServiceOrder(row: ServiceOrderRow, companyId: string): ServiceOrder 
     equipment: row.equipment,
     address: row.address,
     date: toDateKey(row.date),
+    scheduledTime: row.scheduled_time === null ? null : row.scheduled_time.slice(0, 5),
     priority: row.priority as ServiceOrder["priority"],
     problem: row.problem,
     status: row.status as ServiceOrder["status"],
@@ -1973,8 +1975,8 @@ async function insertServiceOrder(
   await executor.query(
     `INSERT INTO service_orders (
       id, number, customer_id, phone, service_type, equipment, address, date,
-      priority, problem, status, created_at
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      priority, problem, status, created_at, scheduled_time
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
     ${ignoreConflict ? "ON CONFLICT (id) DO NOTHING" : ""}`,
     [
       order.id,
@@ -1989,6 +1991,7 @@ async function insertServiceOrder(
       order.problem,
       order.status,
       order.createdAt,
+      order.scheduledTime,
     ],
   );
 }

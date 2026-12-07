@@ -8,6 +8,7 @@ const dateSchema = z
     const parsed = new Date(`${value}T00:00:00.000Z`);
     return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().startsWith(value);
   });
+const serviceTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const serviceOrderTypeSchema = z.enum([
   "installation",
   "preventive",
@@ -157,6 +158,7 @@ export const serviceOrderSchema = z.object({
   equipment: z.string().max(120),
   address: z.string().max(200),
   date: dateSchema,
+  scheduledTime: serviceTimeSchema.nullable().default(null),
   priority: serviceOrderPrioritySchema,
   problem: z.string().max(2000),
   status: z.enum(["open", "scheduled", "in_progress", "waiting_parts", "completed", "cancelled"]),
@@ -181,8 +183,9 @@ export const createServiceOrderSchema = z.object({
   equipment: z.string().trim().min(2).max(120),
   address: z.string().trim().min(1).max(200),
   date: dateSchema,
+  scheduledTime: serviceTimeSchema.nullable().optional().default(null),
   priority: serviceOrderPrioritySchema,
-  problem: z.string().trim().min(2).max(2000),
+  problem: z.string().trim().max(2000).optional().default(""),
 }).strict();
 
 export const createAutomotiveServiceOrderSchema = z.object({
@@ -192,9 +195,13 @@ export const createAutomotiveServiceOrderSchema = z.object({
   equipment: z.string().trim().max(120).optional().default(""),
   address: z.string().trim().max(200).optional().default(""),
   date: dateSchema.optional(),
+  scheduledTime: serviceTimeSchema.nullable().optional().default(null),
   priority: serviceOrderPrioritySchema,
   problem: z.string().trim().max(2000).optional().default(""),
-}).strict().transform((value) => ({
+}).strict().refine((value) => !value.scheduledTime || Boolean(value.date), {
+  path: ["date"],
+  message: "Informe a data prevista para usar um horário.",
+}).transform((value) => ({
   ...value,
   date: value.date ?? new Date().toISOString().slice(0, 10),
 }));
@@ -206,9 +213,13 @@ export const createAestheticServiceOrderSchema = z.object({
   equipment: z.string().trim().max(120).optional().default(""),
   address: z.string().trim().max(200).optional().default(""),
   date: dateSchema.optional(),
+  scheduledTime: serviceTimeSchema.nullable().optional().default(null),
   priority: serviceOrderPrioritySchema.optional().default("normal"),
   problem: z.string().trim().max(2000).optional().default(""),
-}).strict().transform((value) => ({
+}).strict().refine((value) => !value.scheduledTime || Boolean(value.date), {
+  path: ["date"],
+  message: "Informe a data prevista para usar um horário.",
+}).transform((value) => ({
   ...value,
   date: value.date ?? new Date().toISOString().slice(0, 10),
 }));

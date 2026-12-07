@@ -296,7 +296,9 @@ export function ServiceOrdersPage() {
                   <td>
                     {getServiceLabel(order.serviceType, isAutomotive, isAesthetics)}
                   </td>
-                  <td className="table-date">{formatDate(order.date)}</td>
+                  <td className="table-date">
+                    {formatDate(order.date)}{order.scheduledTime ? ` · ${order.scheduledTime}` : ""}
+                  </td>
                   <td>
                     <StatusBadge status={getStatusLabel(order.status, isAesthetics)} />
                   </td>
@@ -373,7 +375,10 @@ export function ServiceOrdersPage() {
             </div>
             <div>
               <span>{isAesthetics ? "Data do procedimento" : "Data prevista"}</span>
-              <strong>{formatDate(selectedOrder.date)}</strong>
+              <strong>
+                {formatDate(selectedOrder.date)}
+                {selectedOrder.scheduledTime ? ` · ${selectedOrder.scheduledTime}` : ""}
+              </strong>
             </div>
             {!isAesthetics ? (
               <div><span>Prioridade</span><strong>{priorityLabel(selectedOrder.priority)}</strong></div>
@@ -383,7 +388,7 @@ export function ServiceOrdersPage() {
             {!isAesthetics || selectedOrder.problem ? (
               <div>
                 <h3>{isAesthetics ? "Observações" : "Problema relatado"}</h3>
-                <p>{selectedOrder.problem}</p>
+                <p>{selectedOrder.problem || "Não informado."}</p>
               </div>
             ) : null}
             <label className="order-status-control">

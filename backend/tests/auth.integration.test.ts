@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { hashPassword } from "../src/auth/passwords.js";
 import { createApp } from "../src/app.js";
+import { serviceOrderSchema } from "../src/domain/operations.js";
 import { JsonIdentityRepository } from "../src/repositories/JsonIdentityRepository.js";
 import type { PasswordResetEmailSender } from "../src/services/PasswordResetEmailSender.js";
 
@@ -370,9 +371,19 @@ describe("authentication and company access", () => {
       phone: "11999990000",
       equipment: "ABC1D23 · Honda Civic · 2022",
       date: today,
+      scheduledTime: null,
       address: "",
       problem: "",
     });
+    await clientAgent
+      .post("/api/v1/client/service-orders")
+      .send({
+        customerId: createdCustomer.body.customer.id,
+        serviceType: "window_film",
+        priority: "normal",
+        scheduledTime: "09:30",
+      })
+      .expect(400);
 
     const inventoryItem = await clientAgent
       .post("/api/v1/client/inventory/items")
@@ -854,20 +865,34 @@ describe("authentication and company access", () => {
       })
       .expect(400);
 
+    const newOrder = {
+      customerId: customer.body.customer.id,
+      phone: "11999990000",
+      serviceType: "preventive",
+      equipment: "Split 18.000 BTU",
+      address: "Rua das Flores, 100",
+      date: "2026-12-10",
+      priority: "normal",
+      scheduledTime: "14:30",
+    };
+    await northClient.post("/api/v1/client/service-orders")
+      .send({ ...newOrder, scheduledTime: "25:00" }).expect(400);
     const order = await northClient
       .post("/api/v1/client/service-orders")
-      .send({
-        customerId: customer.body.customer.id,
-        phone: "11999990000",
-        serviceType: "preventive",
-        equipment: "Split 18.000 BTU",
-        address: "Rua das Flores, 100",
-        date: new Date().toISOString().slice(0, 10),
-        priority: "normal",
-        problem: "Revisão semestral",
-      })
+      .send(newOrder)
       .expect(201);
     expect(order.body.order.number).toBe("OS-0001");
+    expect(order.body.order).toMatchObject({
+      date: "2026-12-10", scheduledTime: "14:30", problem: "",
+    });
+    const legacyOrder = { ...order.body.order };
+    delete legacyOrder.customerName;
+    delete legacyOrder.scheduledTime;
+    expect(serviceOrderSchema.parse(legacyOrder).scheduledTime).toBeNull();
+    expect((await northClient.get("/api/v1/client/service-orders").expect(200)).body.orders)
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: order.body.order.id, scheduledTime: "14:30", problem: "" }),
+      ]));
     await southClient
       .post("/api/v1/client/service-orders")
       .send({

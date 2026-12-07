@@ -68,7 +68,7 @@ describe("team portal", () => {
       const { body } = await manager.post("/api/v1/client/service-orders").send({
         customerId: customer.customer.id, phone: "11999999999", serviceType: "repair",
         equipment: "Ar condicionado", address: "Rua teste", date: "2026-01-01",
-        priority: "normal", problem: description,
+        scheduledTime: "08:45", priority: "normal", problem: description,
       }).expect(201);
       return body.order.id as string;
     };
@@ -86,6 +86,7 @@ describe("team portal", () => {
     await employee.get("/api/v1/admin/companies").expect(401);
     const { body: visible } = await employee.get("/api/v1/team/orders").expect(200);
     expect(visible.orders.map((order: { id: string }) => order.id)).toEqual([assignedOrder]);
+    expect(visible.orders[0].scheduledTime).toBe("08:45");
     await employee.get(`/api/v1/team/orders/${unassignedOrder}/events`).expect(404);
     await employee.patch(`/api/v1/team/orders/${unassignedOrder}/status`)
       .send({ status: "in_progress" }).expect(404);

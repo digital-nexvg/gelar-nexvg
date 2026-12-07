@@ -203,6 +203,7 @@ const formDefinitions: Record<RegistrationFormType, FormDefinition> = {
       { name: "equipment", label: "Equipamento", kind: "input", type: "text", required: true },
       { name: "address", label: "Endereço do atendimento", kind: "input", type: "text", required: true },
       { name: "date", label: "Data prevista", kind: "input", type: "date", required: true },
+      { name: "scheduledTime", label: "Horário previsto (opcional)", kind: "input", type: "time" },
       {
         name: "priority",
         label: "Prioridade",
@@ -216,9 +217,8 @@ const formDefinitions: Record<RegistrationFormType, FormDefinition> = {
       },
       {
         name: "problem",
-        label: "Problema relatado",
+        label: "Problema relatado (opcional)",
         kind: "textarea",
-        required: true,
         placeholder: "Descreva o motivo do atendimento",
       },
     ],
@@ -341,6 +341,12 @@ function getFormDefinition(
             label: "Data do procedimento",
             kind: "input",
             type: "date",
+          },
+          {
+            name: "scheduledTime",
+            label: "Horário previsto (opcional)",
+            kind: "input",
+            type: "time",
           },
           {
             name: "problem",
@@ -631,6 +637,9 @@ export function RegistrationFormPage({
   const [financeCategory, setFinanceCategory] = useState("");
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedFinanceCustomerId, setSelectedFinanceCustomerId] = useState("");
+  const [orderPhone, setOrderPhone] = useState("");
+  const [orderAddress, setOrderAddress] = useState("");
+  const [scheduledTime, setScheduledTime] = useState("");
   const definition = getFormDefinition(formType, sessionUser.company.segment);
   const needsFinanceOptions =
     formType === "finance" && financeKind === "income";
@@ -742,6 +751,9 @@ export function RegistrationFormPage({
       setMaterialRows([]);
       setCustomerSearch("");
       setSelectedFinanceCustomerId("");
+      setOrderPhone("");
+      setOrderAddress("");
+      setScheduledTime("");
       setSubmitted(true);
     } catch (requestError) {
       setError(getErrorMessage(requestError));
@@ -787,7 +799,10 @@ export function RegistrationFormPage({
               financeKind === "income" &&
               financeCategory === "service" &&
               field.name === "serviceDate";
-            const fieldRequired = Boolean(field.required || serviceDateRequired);
+            const fieldRequired = Boolean(
+              field.required || serviceDateRequired ||
+              (formType === "serviceOrder" && field.name === "date" && scheduledTime),
+            );
 
             return (
               <label className="registration-form__field" htmlFor={fieldId} key={field.name}>
@@ -870,6 +885,16 @@ export function RegistrationFormPage({
                       disabled={customersLoading || customers.length === 0}
                       id={fieldId}
                       name={field.name}
+                      onChange={(event) => {
+                        if (formType === "serviceOrder" && !isAutomotive && !isAesthetics) {
+                          const customer = customers.find((item) => item.id === event.target.value);
+                          setOrderPhone(customer?.phone ?? "");
+                          setOrderAddress(customer
+                            ? [customer.address, customer.number, customer.neighborhood, customer.city]
+                              .map((part) => part.trim()).filter(Boolean).join(", ")
+                            : "");
+                        }
+                      }}
                       required={fieldRequired}
                     >
                       <option value="">
@@ -921,8 +946,15 @@ export function RegistrationFormPage({
                 ) : (
                   <input
                     id={fieldId}
+                    key={`${formType}-${field.name}`}
                     min={field.min}
                     name={field.name}
+                    onChange={(event) => {
+                      if (formType !== "serviceOrder") return;
+                      if (field.name === "phone") setOrderPhone(event.target.value);
+                      if (field.name === "address") setOrderAddress(event.target.value);
+                      if (field.name === "scheduledTime") setScheduledTime(event.target.value);
+                    }}
                     placeholder={field.placeholder}
                     required={fieldRequired}
                     defaultValue={
@@ -935,6 +967,12 @@ export function RegistrationFormPage({
                     step={field.step}
                     maxLength={field.maxLength}
                     type={field.type}
+                    value={formType === "serviceOrder"
+                      ? field.name === "phone" ? orderPhone
+                        : field.name === "address" ? orderAddress
+                          : field.name === "scheduledTime" ? scheduledTime
+                            : undefined
+                      : undefined}
                   />
                 )}
               </label>
@@ -1185,6 +1223,7 @@ async function submitRegistration(
       equipment: formValue(values, "equipment") || undefined,
       address: formValue(values, "address") || undefined,
       date: formValue(values, "date") || undefined,
+      scheduledTime: formValue(values, "scheduledTime") || undefined,
       priority: isAesthetics
         ? "normal"
         : choice(

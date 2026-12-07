@@ -361,6 +361,12 @@ const tenantMigrations: Migration[] = [
        ON team_order_events (order_id, created_at)`,
     ],
   },
+  {
+    version: "009_service_order_scheduled_time",
+    statements: [
+      `ALTER TABLE service_orders ADD COLUMN scheduled_time time(0) without time zone`,
+    ],
+  },
 ];
 
 export async function applyControlPlaneMigrations(pool: Pool) {

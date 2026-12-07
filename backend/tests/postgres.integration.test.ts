@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../src/app.js";
 import { hashPassword } from "../src/auth/passwords.js";
+import { applyTenantMigrations } from "../src/database/schema.js";
 import { newDataStore } from "../src/domain/models.js";
 import { PostgresRepository } from "../src/repositories/PostgresRepository.js";
 import { companyTeamCode } from "../src/domain/team.js";
@@ -17,6 +18,7 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
   const companyIds = [randomUUID(), randomUUID()];
   const deletionCompanyId = randomUUID();
   const migrationCompanyId = randomUUID();
+  const upgradeCompanyId = randomUUID();
   const teamCompanyIds = [randomUUID(), randomUUID()];
   const suffix = randomUUID();
   let repository: PostgresRepository;
@@ -39,7 +41,7 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       return;
     }
 
-    for (const companyId of [...companyIds, deletionCompanyId, migrationCompanyId, ...teamCompanyIds]) {
+    for (const companyId of [...companyIds, deletionCompanyId, migrationCompanyId, upgradeCompanyId, ...teamCompanyIds]) {
       await controlPool.query(
         "DELETE FROM auth_sessions WHERE company_id = $1",
         [companyId],
@@ -127,6 +129,7 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       equipment: "Veículo de teste",
       address: "Rua Central, 100",
       date: now.slice(0, 10),
+      scheduledTime: null,
       priority: "normal",
       problem: "Aplicação de película.",
       status: "open",
@@ -219,8 +222,11 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       id: randomUUID(), companyId: climateCompany.id, customerId: climateCustomer.id,
       phone: "11999990000", serviceType: "repair", equipment: "Ar condicionado",
       address: "Rua Central, 100", date: now.slice(0, 10), priority: "normal",
+      scheduledTime: "14:30",
       problem: "Teste da ordem", status: "open", createdAt: now,
     });
+    expect(await repository.findServiceOrder(climateCompany.id, climateOrder.id))
+      .toMatchObject({ scheduledTime: "14:30" });
     const assignmentEvent = {
       id: randomUUID(), companyId: climateCompany.id, orderId: climateOrder.id,
       actorId: randomUUID(), actorType: "client" as const, actorName: "gestor",
@@ -339,6 +345,7 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       id: orderId, companyId: migrationCompanyId, customerId, number: "OS-0001",
       phone: "11999999999", serviceType: "repair", equipment: "Ar condicionado",
       address: "Rua teste", date: now.slice(0, 10), priority: "normal",
+      scheduledTime: "09:15",
       problem: "Teste da ordem", status: "open", createdAt: now,
     });
     store.teamEmployees.push({
@@ -359,6 +366,8 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
     });
 
     await repository.importDataStore(store);
+    expect(await repository.findServiceOrder(migrationCompanyId, orderId))
+      .toMatchObject({ scheduledTime: "09:15" });
     expect(await repository.listTeamEmployees(migrationCompanyId)).toMatchObject([{ id: employeeId }]);
     expect(await repository.listTeamOrderAssignments(migrationCompanyId, orderId)).toEqual([employeeId]);
     expect(await repository.listTeamOrderEvents(migrationCompanyId, orderId)).toMatchObject([
@@ -374,6 +383,44 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
     expect(await repository.listTeamOrderAssignments(migrationCompanyId, orderId)).toEqual([]);
     store.teamEmployees[0]!.name = "Nome alterado no JSON";
     await expect(repository.importDataStore(store)).rejects.toMatchObject({ statusCode: 409 });
+  }, 30_000);
+
+  it("adds the scheduled time to existing tenant databases without changing old orders", async () => {
+    const now = new Date().toISOString();
+    const customerId = randomUUID();
+    await repository.createCompanyWithOwner({
+      id: upgradeCompanyId, name: "Empresa para migração", email: `upgrade-${suffix}@example.test`,
+      segment: "climatization", status: "active", createdAt: now,
+    }, {
+      id: randomUUID(), companyId: upgradeCompanyId, login: `upgrade-${suffix}`,
+      email: `owner-upgrade-${suffix}@example.test`, passwordHash: "test-hash",
+      status: "active", mustChangePassword: false, lastSeenAt: null, createdAt: now,
+    });
+    await repository.createCustomer({
+      id: customerId, companyId: upgradeCompanyId, name: "Cliente",
+      email: "", phone: "", document: "", address: "", number: "", neighborhood: "",
+      city: "", vehiclePlate: "", vehicleMake: "", vehicleModel: "", vehicleYear: "",
+      vehicleColor: "", notes: "", createdAt: now,
+    });
+    const order = await repository.createServiceOrder({
+      id: randomUUID(), companyId: upgradeCompanyId, customerId, phone: "11999999999",
+      serviceType: "repair", equipment: "Ar condicionado", address: "Rua teste",
+      date: now.slice(0, 10), scheduledTime: null, priority: "normal",
+      problem: "Registro anterior", status: "open", createdAt: now,
+    });
+    const tenantUrl = new URL(databaseUrl!);
+    tenantUrl.pathname = `/tenant_${upgradeCompanyId.replace(/-/g, "")}`;
+    const tenantPool = new Pool({ connectionString: tenantUrl.toString() });
+    try {
+      await tenantPool.query("ALTER TABLE service_orders DROP COLUMN scheduled_time");
+      await tenantPool.query("DELETE FROM schema_migrations WHERE version = $1", ["009_service_order_scheduled_time"]);
+      await applyTenantMigrations(tenantPool);
+      await applyTenantMigrations(tenantPool);
+      expect(await repository.findServiceOrder(upgradeCompanyId, order.id))
+        .toMatchObject({ problem: "Registro anterior", scheduledTime: null });
+    } finally {
+      await tenantPool.end();
+    }
   }, 30_000);
 
   it("enforces team authorization through HTTP against tenant databases", async () => {
@@ -408,8 +455,9 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
     const { body: createdOrder } = await manager.post("/api/v1/client/service-orders").send({
       customerId: customer.customer.id, phone: "11999999999", serviceType: "repair",
       equipment: "Ar condicionado", address: "Rua teste", date: now.slice(0, 10),
-      priority: "normal", problem: "Equipamento não liga",
+      scheduledTime: "10:45", priority: "normal",
     }).expect(201);
+    expect(createdOrder.order).toMatchObject({ scheduledTime: "10:45", problem: "" });
     const orderId = createdOrder.order.id;
     await manager.put(`/api/v1/client/team/orders/${orderId}/assignments`)
       .send({ employeeIds: [employeeId] }).expect(204);
@@ -419,7 +467,7 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
     await employee.post("/api/v1/team/auth/login")
       .send({ companyCode: team.companyCode, login: "tecnico", password }).expect(200);
     expect((await employee.get("/api/v1/team/orders").expect(200)).body.orders)
-      .toMatchObject([{ id: orderId }]);
+      .toMatchObject([{ id: orderId, scheduledTime: "10:45", problem: "" }]);
     await employee.get("/api/v1/client/financial-entries").expect(401);
     await employee.patch(`/api/v1/team/orders/${orderId}/status`)
       .send({ status: "in_progress" }).expect(204);

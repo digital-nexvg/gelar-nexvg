@@ -265,6 +265,7 @@ export function TeamPortalPage() {
                     <span className="team-order-card__meta">
                       <span>{statusLabel(order.status)}</span>
                       <time dateTime={order.date}>{order.date.split("-").reverse().join("/")}</time>
+                      {order.scheduledTime ? <span>{order.scheduledTime}</span> : null}
                       {section === "pending" && order.date < today ? (
                         <span className="team-order-card__overdue">Atrasada</span>
                       ) : null}
@@ -281,8 +282,9 @@ export function TeamPortalPage() {
               <p><strong>Status:</strong> {statusLabel(selectedOrder.status)}</p>
               <p><strong>Telefone:</strong> {selectedOrder.phone}</p>
               <p><strong>Endereço:</strong> {selectedOrder.address}</p>
+              <p><strong>Previsão:</strong> {selectedOrder.date.split("-").reverse().join("/")}{selectedOrder.scheduledTime ? ` às ${selectedOrder.scheduledTime}` : ""}</p>
               <p><strong>Equipamento:</strong> {selectedOrder.equipment}</p>
-              <p><strong>Problema:</strong> {selectedOrder.problem}</p>
+              <p><strong>Problema:</strong> {selectedOrder.problem || "Não informado."}</p>
               {session.employee.permissions.updateStatus ? (
                 <div className="team-actions">
                   {["open", "scheduled", "waiting_parts"].includes(selectedOrder.status) ? (

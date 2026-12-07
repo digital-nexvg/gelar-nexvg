@@ -96,6 +96,7 @@ export type ServiceOrder = {
   equipment: string;
   address: string;
   date: string;
+  scheduledTime: string | null;
   priority: "normal" | "high" | "urgent";
   problem: string;
   status:
@@ -119,10 +120,11 @@ export type ServiceOrderInput = Omit<
   | "equipment"
   | "address"
   | "date"
+  | "scheduledTime"
   | "problem"
 > &
   Partial<
-    Pick<ServiceOrder, "phone" | "equipment" | "address" | "date" | "problem">
+    Pick<ServiceOrder, "phone" | "equipment" | "address" | "date" | "scheduledTime" | "problem">
   >;
 
 export type Appointment = {
