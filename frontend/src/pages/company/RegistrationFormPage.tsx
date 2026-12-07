@@ -16,6 +16,7 @@ import {
   type InventoryItem,
   type ServiceOrder,
 } from "../../services/operationsApi";
+import { teamApi, type TeamEmployee } from "../../services/teamApi";
 import {
   COMPANY_ROUTES,
   type RegistrationFormType,
@@ -640,6 +641,13 @@ export function RegistrationFormPage({
   const [orderPhone, setOrderPhone] = useState("");
   const [orderAddress, setOrderAddress] = useState("");
   const [scheduledTime, setScheduledTime] = useState("");
+  const [employees, setEmployees] = useState<TeamEmployee[]>([]);
+  const [selectedEmployeeIds, setSelectedEmployeeIds] = useState<string[]>([]);
+  const [teamReady, setTeamReady] = useState(false);
+  const [teamError, setTeamError] = useState("");
+  const [teamNotice, setTeamNotice] = useState("");
+  const [teamSkipped, setTeamSkipped] = useState(false);
+  const [teamRevision, setTeamRevision] = useState(0);
   const definition = getFormDefinition(formType, sessionUser.company.segment);
   const needsFinanceOptions =
     formType === "finance" && financeKind === "income";
@@ -647,6 +655,36 @@ export function RegistrationFormPage({
     (formType === "finance" && financeKind === "income") ||
     formType === "serviceOrder" ||
     formType === "appointment";
+  const needsTeam = formType === "serviceOrder" && sessionUser.company.segment === "climatization";
+
+  useEffect(() => {
+    if (!needsTeam) return;
+    let active = true;
+    setTeamReady(false);
+    setTeamError("");
+    setTeamSkipped(false);
+    teamApi.management()
+      .then((team) => {
+        if (active) {
+          setEmployees(team.employees.filter((employee) => employee.status === "active"));
+          setTeamReady(true);
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (active) setTeamError(getErrorMessage(requestError));
+      });
+    return () => { active = false; };
+  }, [needsTeam, teamRevision]);
+
+  useEffect(() => {
+    if (!needsTeam || !teamReady) return;
+    const activeIds = new Set(employees.map((employee) => employee.id));
+    const validSelection = selectedEmployeeIds.filter((id) => activeIds.has(id));
+    if (validSelection.length !== selectedEmployeeIds.length) {
+      setSelectedEmployeeIds(validSelection);
+      setTeamNotice("Funcionários que não estão mais ativos foram removidos da seleção.");
+    }
+  }, [employees, needsTeam, selectedEmployeeIds, teamReady]);
 
   useEffect(() => {
     if (!needsCustomers) {
@@ -744,6 +782,7 @@ export function RegistrationFormPage({
         values,
         sessionUser.company.segment,
         materialRows,
+        selectedEmployeeIds,
       );
       form.reset();
       setFinanceKind("income");
@@ -754,6 +793,8 @@ export function RegistrationFormPage({
       setOrderPhone("");
       setOrderAddress("");
       setScheduledTime("");
+      setSelectedEmployeeIds([]);
+      setTeamNotice("");
       setSubmitted(true);
     } catch (requestError) {
       setError(getErrorMessage(requestError));
@@ -979,6 +1020,65 @@ export function RegistrationFormPage({
             );
           })}
 
+          {needsTeam ? (
+            <fieldset className="registration-materials registration-employees">
+              <legend>Funcionários responsáveis (opcional)</legend>
+              <p>Selecione quem receberá esta ordem no Portal da Equipe.</p>
+              {teamNotice ? <p role="status">{teamNotice}</p> : null}
+              {teamError ? (
+                <>
+                  <p className="registration-form__error" role="alert">{teamError}</p>
+                  <button className="registration-materials__add" onClick={() => setTeamRevision((value) => value + 1)} type="button">
+                    Tentar carregar equipe novamente
+                  </button>
+                  <button className="registration-materials__add" onClick={() => {
+                    setSelectedEmployeeIds([]);
+                    setEmployees([]);
+                    setTeamError("");
+                    setTeamNotice("");
+                    setTeamSkipped(true);
+                    setTeamReady(true);
+                  }} type="button">
+                    Continuar sem atribuir funcionários
+                  </button>
+                </>
+              ) : !teamReady ? <p role="status">Carregando equipe...</p> : teamSkipped ? (
+                <p role="status">A lista não foi carregada. Esta ordem será criada sem responsáveis.</p>
+              ) : employees.length === 0 ? (
+                <p>Nenhum funcionário ativo. <Link to={COMPANY_ROUTES.team}>Gerenciar equipe</Link></p>
+              ) : (
+                <>
+                  <div className="registration-employees__list">
+                    {employees.map((employee) => (
+                      <label key={employee.id}>
+                        <input
+                          checked={selectedEmployeeIds.includes(employee.id)}
+                          disabled={!selectedEmployeeIds.includes(employee.id) && selectedEmployeeIds.length >= 50}
+                          onChange={(event) => setSelectedEmployeeIds((current) =>
+                            event.target.checked
+                              ? [...current, employee.id]
+                              : current.filter((id) => id !== employee.id))
+                          }
+                          type="checkbox"
+                        />
+                        <span>{employee.name} · {employee.jobTitle}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <p>{selectedEmployeeIds.length} selecionado(s) · máximo de 50</p>
+                </>
+              )}
+              {teamReady ? (
+                <button className="registration-materials__add" disabled={submitting} onClick={() => {
+                  setTeamNotice("");
+                  setTeamRevision((value) => value + 1);
+                }} type="button">
+                  Atualizar lista de funcionários
+                </button>
+              ) : null}
+            </fieldset>
+          ) : null}
+
           {formType === "finance" && financeKind === "income" ? (
             <fieldset className="registration-materials">
               <legend>
@@ -1095,6 +1195,7 @@ export function RegistrationFormPage({
             <Button
               disabled={
                 submitting ||
+                (needsTeam && !teamReady) ||
                 (needsCustomers &&
                   (customersLoading || customers.length === 0 || Boolean(customersError)))
               }
@@ -1120,6 +1221,7 @@ async function submitRegistration(
   values: FormData,
   segment: CompanySegment,
   materialRows: number[],
+  employeeIds: string[],
 ) {
   const isAutomotive = segment === "automotive";
   const isAesthetics = segment === "aesthetics";
@@ -1194,6 +1296,7 @@ async function submitRegistration(
   if (formType === "serviceOrder") {
     await operationsApi.createServiceOrder({
       customerId: formValue(values, "customerId"),
+      employeeIds: !isAutomotive && !isAesthetics ? employeeIds : undefined,
       phone: formValue(values, "phone") || undefined,
       serviceType: choice(
         values,

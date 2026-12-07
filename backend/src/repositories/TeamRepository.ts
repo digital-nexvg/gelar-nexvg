@@ -2,6 +2,8 @@ import type { Company } from "../domain/models.js";
 import type { ServiceOrder } from "../domain/operations.js";
 import type {
   TeamEmployee,
+  TeamAttendance,
+  AttendanceClosureInput,
   TeamOrderEvent,
   TeamSession,
 } from "../domain/team.js";
@@ -26,6 +28,17 @@ export interface TeamRepository {
   ): Promise<void>;
   listTeamOrders(companyId: string, employeeId: string): Promise<ServiceOrder[]>;
   listTeamOrderEvents(companyId: string, orderId: string, employeeId?: string): Promise<TeamOrderEvent[]>;
+  getTeamAttendance(companyId: string, orderId: string, employeeId?: string): Promise<TeamAttendance | null>;
+  saveTeamAttendance(
+    attendance: Omit<TeamAttendance, "closures">,
+    previousRevision: string | null,
+    employeeId: string,
+    sessionId: string,
+    closure: AttendanceClosureInput | null,
+    eventId: string,
+    statusEventId: string,
+    now: string,
+  ): Promise<TeamAttendance>;
   updateTeamOrder(
     companyId: string,
     employeeId: string,

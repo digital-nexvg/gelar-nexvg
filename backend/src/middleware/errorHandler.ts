@@ -26,6 +26,16 @@ export const errorHandler: ErrorRequestHandler = (
   }
 
   if (
+    typeof error === "object" && error !== null && "type" in error &&
+    error.type === "entity.too.large"
+  ) {
+    response.status(413).json({
+      error: { code: "PAYLOAD_TOO_LARGE", message: "Os arquivos enviados ultrapassam o limite permitido." },
+    });
+    return;
+  }
+
+  if (
     error instanceof SyntaxError &&
     "status" in error &&
     error.status === 400

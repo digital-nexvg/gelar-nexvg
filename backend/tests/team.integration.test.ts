@@ -59,23 +59,44 @@ describe("team portal", () => {
     }).expect(201);
     expect(created.employee).not.toHaveProperty("passwordHash");
     const employeeId = created.employee.id;
-    await otherManager.post("/api/v1/client/team").send({
+    const secondInput = {
+      name: "Técnico Dois", login: "tecnico2", jobTitle: "Técnico", permissions,
+    };
+    const { body: secondCreated } = await manager.post("/api/v1/client/team")
+      .send({ ...secondInput, password }).expect(201);
+    const secondEmployeeId = secondCreated.employee.id;
+    const { body: otherCreated } = await otherManager.post("/api/v1/client/team").send({
       name: "Outro Técnico", login: "tecnico", jobTitle: "Técnico", password, permissions,
     }).expect(201);
     const { body: customer } = await manager.post("/api/v1/client/customers")
       .send({ name: "Cliente teste" }).expect(201);
-    const makeOrder = async (description: string) => {
-      const { body } = await manager.post("/api/v1/client/service-orders").send({
+    const orderInput = {
         customerId: customer.customer.id, phone: "11999999999", serviceType: "repair",
         equipment: "Ar condicionado", address: "Rua teste", date: "2026-01-01",
-        scheduledTime: "08:45", priority: "normal", problem: description,
-      }).expect(201);
+        scheduledTime: "08:45", priority: "normal",
+    };
+    await manager.post("/api/v1/client/service-orders")
+      .send({ ...orderInput, employeeIds: [employeeId, employeeId] }).expect(400);
+    await manager.post("/api/v1/client/service-orders")
+      .send({ ...orderInput, employeeIds: [employeeId, otherCreated.employee.id] }).expect(400);
+    await manager.put(`/api/v1/client/team/${secondEmployeeId}`)
+      .send({ ...secondInput, status: "blocked" }).expect(200);
+    await manager.post("/api/v1/client/service-orders")
+      .send({ ...orderInput, employeeIds: [secondEmployeeId] }).expect(400);
+    expect((await manager.get("/api/v1/client/service-orders").expect(200)).body.orders).toEqual([]);
+    await manager.put(`/api/v1/client/team/${secondEmployeeId}`)
+      .send({ ...secondInput, status: "active" }).expect(200);
+
+    const makeOrder = async (description: string, employeeIds: string[] = []) => {
+      const { body } = await manager.post("/api/v1/client/service-orders")
+        .send({ ...orderInput, problem: description, employeeIds }).expect(201);
       return body.order.id as string;
     };
-    const assignedOrder = await makeOrder("Equipamento não liga");
+    const assignedOrder = await makeOrder("Equipamento não liga", [employeeId, secondEmployeeId]);
     const unassignedOrder = await makeOrder("Equipamento não resfria");
-    await manager.put(`/api/v1/client/team/orders/${assignedOrder}/assignments`)
-      .send({ employeeIds: [employeeId] }).expect(204);
+    const assignments = await manager.get(`/api/v1/client/team/orders/${assignedOrder}/assignments`).expect(200);
+    expect(assignments.body.employeeIds).toEqual(expect.arrayContaining([employeeId, secondEmployeeId]));
+    expect(assignments.body.employeeIds).toHaveLength(2);
     await otherManager.put(`/api/v1/client/team/orders/${assignedOrder}/assignments`)
       .send({ employeeIds: [employeeId] }).expect(404);
 
@@ -87,6 +108,11 @@ describe("team portal", () => {
     const { body: visible } = await employee.get("/api/v1/team/orders").expect(200);
     expect(visible.orders.map((order: { id: string }) => order.id)).toEqual([assignedOrder]);
     expect(visible.orders[0].scheduledTime).toBe("08:45");
+    const secondEmployee = request.agent(app);
+    await secondEmployee.post("/api/v1/team/auth/login")
+      .send({ companyCode: firstTeam.companyCode, login: "tecnico2", password }).expect(200);
+    expect((await secondEmployee.get("/api/v1/team/orders").expect(200)).body.orders)
+      .toMatchObject([{ id: assignedOrder }]);
     await employee.get(`/api/v1/team/orders/${unassignedOrder}/events`).expect(404);
     await employee.patch(`/api/v1/team/orders/${unassignedOrder}/status`)
       .send({ status: "in_progress" }).expect(404);
@@ -98,6 +124,7 @@ describe("team portal", () => {
       .send({ note: "Inspeção realizada." }).expect(204);
     const { body: events } = await manager.get(`/api/v1/client/team/orders/${assignedOrder}/events`).expect(200);
     expect(events.events).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "assignment", actorName: "manager0" }),
       expect.objectContaining({ kind: "status", actorId: employeeId, previousStatus: "open", newStatus: "in_progress" }),
       expect.objectContaining({ kind: "note", actorId: employeeId, note: "Inspeção realizada." }),
     ]));
@@ -136,5 +163,101 @@ describe("team portal", () => {
     await otherEmployee.get("/api/v1/team/orders").expect(401);
     await repository.updateCompanyStatus(companyIds[1]!, "active");
     await otherEmployee.get("/api/v1/team/orders").expect(401);
-  });
+  }, 30_000);
+
+  it("saves editable attendance and photos securely, and closes atomically", async () => {
+    const manager = managerAgents[0]!;
+    const otherManager = managerAgents[1]!;
+    const team = (await manager.get("/api/v1/client/team").expect(200)).body;
+    const permissions = { viewAllOrders: false, updateStatus: true, addNotes: true };
+    const employeeInput = { name: "Técnico Um", login: "tecnico", jobTitle: "Técnico", permissions };
+    const employeeId = (await manager.post("/api/v1/client/team")
+      .send({ ...employeeInput, password }).expect(201)).body.employee.id;
+    const customerId = (await manager.post("/api/v1/client/customers")
+      .send({ name: "Cliente teste" }).expect(201)).body.customer.id;
+    const createOrder = async (employeeIds: string[]) => (await manager.post("/api/v1/client/service-orders").send({
+      customerId, phone: "11999999999", serviceType: "repair", equipment: "Ar condicionado",
+      address: "Rua teste", date: "2026-01-01", priority: "normal", employeeIds,
+    }).expect(201)).body.order.id as string;
+    const orderId = await createOrder([employeeId]);
+    const unassigned = await createOrder([]);
+    const employee = request.agent(app);
+    await employee.post("/api/v1/team/auth/login")
+      .send({ companyCode: team.companyCode, login: "tecnico", password }).expect(200);
+    const url = `/api/v1/team/orders/${orderId}/attendance`;
+    const photo = {
+      id: randomUUID(), name: "servico.png", type: "image/png",
+      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aZkAAAAASUVORK5CYII=",
+    };
+    const input = { description: "Peça trocada", photos: [photo], previousRevision: null, close: false };
+    const closure = {
+      cause: "Filtro obstruído", solution: "Filtro substituído",
+      signature: [[{ x: 0.1, y: 0.2 }, { x: 0.5, y: 0.7 }]],
+    };
+    await employee.put(url).send(input).expect(409);
+    await employee.patch(`/api/v1/team/orders/${orderId}/status`).send({ status: "in_progress" }).expect(204);
+    await employee.patch(`/api/v1/team/orders/${orderId}/status`).send({ status: "completed" }).expect(409);
+    await employee.get(`/api/v1/team/orders/${unassigned}/attendance`).expect(404);
+    await otherManager.get(`/api/v1/client/team/orders/${orderId}/attendance`).expect(404);
+    await employee.put(url).send({ ...input, description: "  " }).expect(400);
+    await employee.put(url).send({ ...input, photos: [{ ...photo, data: "aGVsbG8=" }] }).expect(400);
+    await employee.put(url).send({ ...input, photos: [photo, photo] }).expect(400);
+    await employee.put(url).send({
+      ...input, photos: Array.from({ length: 6 }, () => ({ ...photo, id: randomUUID() })),
+    }).expect(400);
+    const largePhoto = {
+      ...photo, data: Buffer.concat([Buffer.from(photo.data, "base64"), Buffer.alloc(40_000)]).toString("base64"),
+    };
+    const saved = (await employee.put(url).send({ ...input, photos: [largePhoto] }).expect(200)).body.attendance;
+    expect(saved).toMatchObject({ description: input.description, photos: [largePhoto] });
+    expect((await manager.get(`/api/v1/client/team/orders/${orderId}/attendance`).expect(200)).body.attendance)
+      .toMatchObject(saved);
+    expect((await manager.get("/api/v1/client/service-orders").expect(200)).body.orders
+      .find((order: { id: string }) => order.id === orderId).status).toBe("in_progress");
+    const edited = (await employee.put(url).send({
+      ...input, description: "Peça e filtro trocados", photos: [], previousRevision: saved.revision,
+    }).expect(200)).body.attendance;
+    await employee.put(url).send({ ...input, previousRevision: edited.revision, close: true }).expect(400);
+    await employee.put(url).send({ ...input, previousRevision: edited.revision, close: true, closure: { ...closure, cause: " " } }).expect(400);
+    await employee.put(url).send({ ...input, previousRevision: edited.revision, close: true, closure: { ...closure, signature: [] } }).expect(400);
+    await employee.put(url).send({ ...input, previousRevision: edited.revision, close: true, closure: { ...closure, signature: [[{ x: 0.2, y: 0.2 }, { x: 0.2, y: 0.2 }]] } }).expect(400);
+    await employee.put(url).send({ ...input, previousRevision: saved.revision, close: true, closure }).expect(409);
+    expect((await employee.get(url).expect(200)).body.attendance).toMatchObject(edited);
+    await manager.put(`/api/v1/client/team/${employeeId}`).send({
+      ...employeeInput, status: "active", permissions: { ...permissions, updateStatus: false },
+    }).expect(200);
+    await employee.put(url).send({ ...input, previousRevision: edited.revision, close: true, closure }).expect(403);
+    await manager.put(`/api/v1/client/team/${employeeId}`).send({
+      ...employeeInput, status: "active", permissions: { ...permissions, addNotes: false },
+    }).expect(200);
+    await employee.put(url).send({ ...input, previousRevision: edited.revision, close: false }).expect(403);
+    await manager.put(`/api/v1/client/team/${employeeId}`).send({
+      ...employeeInput, status: "active",
+    }).expect(200);
+    const closed = (await employee.put(url).send({ ...input, previousRevision: edited.revision, close: true, closure }).expect(200)).body.attendance;
+    expect(closed.closures).toMatchObject([{
+      ...closure, employeeId, employeeName: "Técnico Um", description: input.description,
+    }]);
+    expect((await manager.get(`/api/v1/client/team/orders/${orderId}/attendance`).expect(200)).body.attendance.closures)
+      .toEqual(closed.closures);
+    expect((await manager.get("/api/v1/client/service-orders").expect(200)).body.orders
+      .find((order: { id: string }) => order.id === orderId).status).toBe("completed");
+    const events = (await manager.get(`/api/v1/client/team/orders/${orderId}/events`).expect(200)).body.events;
+    expect(events).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "note", note: "Atendimento salvo.", actorId: employeeId }),
+      expect.objectContaining({ kind: "status", newStatus: "completed", actorId: employeeId }),
+    ]));
+    await employee.put(url).send({ ...input, previousRevision: null }).expect(409);
+    await manager.patch(`/api/v1/client/service-orders/${orderId}/status`).send({ status: "in_progress" }).expect(204);
+    const reopened = (await employee.put(url).send({
+      ...input, description: "Atendimento reaberto", previousRevision: closed.revision,
+    }).expect(200)).body.attendance;
+    expect(reopened.closures).toEqual(closed.closures);
+    const closedAgain = (await employee.put(url).send({
+      ...input, description: "Atendimento reaberto", previousRevision: reopened.revision, close: true, closure,
+    }).expect(200)).body.attendance;
+    expect(closedAgain.closures).toHaveLength(2);
+    expect(closedAgain.closures[0]).toEqual(closed.closures[0]);
+    expect(closedAgain.closures[1].description).toBe("Atendimento reaberto");
+  }, 30_000);
 });

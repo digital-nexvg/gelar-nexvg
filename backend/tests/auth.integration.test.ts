@@ -358,6 +358,15 @@ describe("authentication and company access", () => {
     });
 
     const today = new Date().toISOString().slice(0, 10);
+    await clientAgent
+      .post("/api/v1/client/service-orders")
+      .send({
+        customerId: createdCustomer.body.customer.id,
+        serviceType: "window_film",
+        priority: "normal",
+        employeeIds: [randomUUID()],
+      })
+      .expect(400);
     const serviceOrder = await clientAgent
       .post("/api/v1/client/service-orders")
       .send({

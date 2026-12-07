@@ -3,7 +3,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { env } from "../config/env.js";
 import { hashPassword, verifyPassword } from "../auth/passwords.js";
 import { AppError } from "../domain/errors.js";
-import { companyTeamCode, type TeamEmployee, type TeamOrderEvent } from "../domain/team.js";
+import { companyTeamCode, createTeamAssignmentEvent, type AttendanceClosureInput, type TeamAttendance, type TeamEmployee } from "../domain/team.js";
 import type { ServiceOrder } from "../domain/operations.js";
 import type { ApplicationRepository } from "../repositories/ApplicationRepository.js";
 
@@ -134,17 +134,25 @@ export class TeamService {
 
   async setAssignments(companyId: string, orderId: string, employeeIds: string[], actor: { id: string; login: string }) {
     await this.requireCompany(companyId);
-    const event: TeamOrderEvent = {
-      id: randomUUID(), companyId, orderId, actorId: actor.id, actorType: "client",
-      actorName: actor.login, kind: "assignment", previousStatus: null, newStatus: null,
-      note: employeeIds.length ? `IDs atribuídos: ${employeeIds.join(", ")}` : "Atribuições removidas.",
-      createdAt: new Date().toISOString(),
-    };
+    const event = createTeamAssignmentEvent(companyId, orderId, employeeIds, actor);
     await this.repository.setTeamOrderAssignments(companyId, orderId, employeeIds, event);
   }
 
   updateOrder(companyId: string, employeeId: string, sessionId: string, orderId: string, action: { status: ServiceOrder["status"] } | { note: string }) {
     return this.repository.updateTeamOrder(companyId, employeeId, sessionId, orderId, action, randomUUID(), new Date().toISOString());
+  }
+
+  async saveAttendance(
+    companyId: string, employeeId: string, sessionId: string, orderId: string,
+    input: Pick<TeamAttendance, "description" | "photos"> & { previousRevision: string | null; closure: AttendanceClosureInput | null },
+  ) {
+    const attendance: Omit<TeamAttendance, "closures"> = {
+      companyId, orderId, description: input.description, photos: input.photos, revision: randomUUID(),
+    };
+    return this.repository.saveTeamAttendance(
+      attendance, input.previousRevision, employeeId, sessionId, input.closure,
+      randomUUID(), randomUUID(), new Date().toISOString(),
+    );
   }
 }
 

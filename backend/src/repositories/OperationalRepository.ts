@@ -9,7 +9,7 @@ import type {
   ServiceOrder,
 } from "../domain/operations.js";
 import type { CreateServiceOrderMaterial } from "../domain/operations.js";
-import type { TeamOrderEvent } from "../domain/team.js";
+import type { TeamAssignmentUpdate, TeamOrderEvent } from "../domain/team.js";
 
 export interface OperationalRepository {
   listCustomers(companyId: string): Promise<Customer[]>;
@@ -46,6 +46,7 @@ export interface OperationalRepository {
   findServiceOrder(companyId: string, orderId: string): Promise<ServiceOrder | undefined>;
   createServiceOrder(
     order: Omit<ServiceOrder, "number">,
+    assignment?: TeamAssignmentUpdate,
   ): Promise<ServiceOrder>;
   updateServiceOrderStatus(
     companyId: string,

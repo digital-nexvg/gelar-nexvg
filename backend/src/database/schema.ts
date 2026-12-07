@@ -367,6 +367,24 @@ const tenantMigrations: Migration[] = [
       `ALTER TABLE service_orders ADD COLUMN scheduled_time time(0) without time zone`,
     ],
   },
+  {
+    version: "010_team_attendance",
+    statements: [
+      `CREATE TABLE team_order_attendances (
+        order_id uuid PRIMARY KEY REFERENCES service_orders(id) ON DELETE CASCADE,
+        description text NOT NULL,
+        photos jsonb NOT NULL,
+        revision uuid NOT NULL
+      )`,
+    ],
+  },
+  {
+    version: "011_team_attendance_closures",
+    statements: [
+      `ALTER TABLE team_order_attendances
+       ADD COLUMN closures jsonb NOT NULL DEFAULT '[]'::jsonb`,
+    ],
+  },
 ];
 
 export async function applyControlPlaneMigrations(pool: Pool) {

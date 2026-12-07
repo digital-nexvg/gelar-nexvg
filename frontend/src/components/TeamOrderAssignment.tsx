@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "./Button";
+import { TeamAttendance } from "./TeamAttendance";
 import { teamApi, type TeamEmployee, type TeamOrderEvent } from "../services/teamApi";
 import type { ServiceOrder } from "../services/operationsApi";
 import "../styles/team.css";
@@ -83,6 +84,7 @@ export function TeamOrderAssignment({ order }: { order: ServiceOrder }) {
           <Button disabled={saving} type="submit">{saving ? "Salvando..." : "Salvar responsáveis"}</Button>
         </form>
       ) : null}
+      {loaded ? <TeamAttendance key={order.id} orderId={order.id} manager /> : null}
       {loaded ? <TeamEventList events={events} /> : null}
     </div>
   );

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { AppError } from "../domain/errors.js";
+import { createTeamAssignmentEvent } from "../domain/team.js";
 import type {
   CreateAppointment,
   CreateCustomer,
@@ -256,6 +257,7 @@ export class OperationalService {
     companyId: string,
     input: CreateServiceOrder,
     isAutomotive: boolean,
+    actor: { id: string; login: string },
   ) {
     const customer = await this.repository.findCustomer(
       companyId,
@@ -282,7 +284,12 @@ export class OperationalService {
       status: "open",
       createdAt: new Date().toISOString(),
     };
-    const created = await this.repository.createServiceOrder(order);
+    const employeeIds = input.employeeIds ?? [];
+    const assignment = employeeIds.length ? {
+      employeeIds,
+      event: createTeamAssignmentEvent(companyId, order.id, employeeIds, actor),
+    } : undefined;
+    const created = await this.repository.createServiceOrder(order, assignment);
     return {
       ...created,
       customerName: customer.name,

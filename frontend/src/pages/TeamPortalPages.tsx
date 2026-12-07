@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Brand } from "../components/Brand";
 import { Button } from "../components/Button";
 import { ModuleIcon } from "../components/ModuleIcon";
+import { TeamAttendance } from "../components/TeamAttendance";
 import { statusLabel, TeamEventList } from "../components/TeamOrderAssignment";
 import { ApiError } from "../services/api";
 import type { ServiceOrder } from "../services/operationsApi";
@@ -294,9 +295,6 @@ export function TeamPortalPage() {
                   ) : null}
                   {selectedOrder.status === "in_progress" ? (
                     <>
-                      <Button disabled={saving} onClick={() => void updateStatus("completed")} type="button">
-                        Finalizar atendimento
-                      </Button>
                       <Button disabled={saving} onClick={() => void updateStatus("waiting_parts")} type="button" variant="secondary">
                         Aguardando peças
                       </Button>
@@ -304,6 +302,19 @@ export function TeamPortalPage() {
                   ) : null}
                 </div>
               ) : null}
+              <TeamAttendance
+                key={selectedOrder.id}
+                orderId={selectedOrder.id}
+                editable={selectedOrder.status === "in_progress" && session.employee.permissions.addNotes}
+                canClose={session.employee.permissions.updateStatus}
+                onSaved={(closed) => {
+                  if (closed) {
+                    setOrders((current) => current.map((order) => order.id === selectedOrder.id ? { ...order, status: "completed" } : order));
+                    setSection("history");
+                  }
+                  setRevision((value) => value + 1);
+                }}
+              />
               {session.employee.permissions.addNotes ? (
                 <form className="team-form" onSubmit={(event) => void addNote(event)}>
                   <label>Observação do atendimento

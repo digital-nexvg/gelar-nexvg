@@ -87,10 +87,15 @@ export function createOperationalController(service: OperationalService) {
       request: Request,
       response: Parameters<RequestHandler>[1],
     ) => {
+      const principal = request.authContext?.principal;
+      if (principal?.type !== "client") {
+        throw new AppError(401, "AUTH_REQUIRED", "Autenticação empresarial necessária.");
+      }
       const order = await service.createServiceOrder(
-        getCompanyId(request),
+        principal.company.id,
         request.body,
         isAutomotiveCompany(request),
+        principal.user,
       );
       response.status(201).json({ order });
     },

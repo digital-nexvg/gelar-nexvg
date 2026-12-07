@@ -255,6 +255,26 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       .toEqual(expect.arrayContaining([
         expect.objectContaining({ kind: "status", actorId: employeeId, newStatus: "in_progress" }),
       ]));
+    const attendance = {
+      companyId: climateCompany.id, orderId: climateOrder.id, description: "Serviço executado",
+      photos: [{ id: randomUUID(), name: "foto.png", type: "image/png" as const,
+        data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aZkAAAAASUVORK5CYII=" }],
+      revision: randomUUID(),
+    };
+    const closure = { cause: "Falha", solution: "Reparo", signature: [[{ x: 0.1, y: 0.2 }, { x: 0.5, y: 0.7 }]] };
+    const save = (data: typeof attendance, previous: string | null, close: boolean) =>
+      repository.saveTeamAttendance(data, previous, employeeId, sessionId, close ? closure : null, randomUUID(), randomUUID(), new Date().toISOString());
+    await save(attendance, null, false);
+    expect(await repository.getTeamAttendance(climateCompany.id, climateOrder.id, employeeId)).toEqual({ ...attendance, closures: [] });
+    await expect(repository.getTeamAttendance(companies[0]!.id, climateOrder.id)).rejects.toMatchObject({ statusCode: 404 });
+    const edited = { ...attendance, description: "Serviço concluído", revision: randomUUID() };
+    await save(edited, attendance.revision, false);
+    await expect(save(attendance, attendance.revision, true)).rejects.toMatchObject({ statusCode: 409 });
+    expect((await repository.findServiceOrder(climateCompany.id, climateOrder.id))?.status).toBe("in_progress");
+    const closed = await save({ ...edited, revision: randomUUID() }, edited.revision, true);
+    expect(closed.closures).toMatchObject([{ ...closure, employeeId, description: edited.description }]);
+    expect(await repository.getTeamAttendance(climateCompany.id, climateOrder.id)).toEqual(closed);
+    expect((await repository.findServiceOrder(climateCompany.id, climateOrder.id))?.status).toBe("completed");
     await repository.resetTeamPassword(climateCompany.id, employeeId, "new-team-hash");
     expect(await repository.findTeamSession(climateCompany.id, sessionId)).toBeUndefined();
     await expect(repository.updateTeamOrder(
@@ -364,6 +384,18 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       actorType: "employee", actorName: "Funcionário importado", kind: "note",
       previousStatus: null, newStatus: null, note: "Observação importada", createdAt: now,
     });
+    const attendance = {
+      companyId: migrationCompanyId, orderId, description: "Atendimento importado",
+      photos: [{ id: randomUUID(), name: "foto.png", type: "image/png" as const,
+        data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aZkAAAAASUVORK5CYII=" }],
+      revision: randomUUID(),
+      closures: [{
+        id: randomUUID(), description: "Atendimento importado", cause: "Falha", solution: "Reparo",
+        employeeId, employeeName: "Funcionário importado", closedAt: now,
+        signature: [[{ x: 0.1, y: 0.2 }, { x: 0.5, y: 0.7 }]],
+      }],
+    };
+    store.teamAttendances.push(attendance);
 
     await repository.importDataStore(store);
     expect(await repository.findServiceOrder(migrationCompanyId, orderId))
@@ -373,6 +405,7 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
     expect(await repository.listTeamOrderEvents(migrationCompanyId, orderId)).toMatchObject([
       { note: "Observação importada" },
     ]);
+    expect(await repository.getTeamAttendance(migrationCompanyId, orderId)).toEqual(attendance);
     expect(await repository.findTeamSession(migrationCompanyId, sessionId)).toBeUndefined();
     await repository.setTeamOrderAssignments(migrationCompanyId, orderId, [], {
       id: randomUUID(), companyId: migrationCompanyId, orderId, actorId: randomUUID(),
@@ -413,11 +446,21 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
     const tenantPool = new Pool({ connectionString: tenantUrl.toString() });
     try {
       await tenantPool.query("ALTER TABLE service_orders DROP COLUMN scheduled_time");
+      await tenantPool.query("ALTER TABLE team_order_attendances DROP COLUMN closures");
+      const attendanceRevision = randomUUID();
+      await tenantPool.query(
+        "INSERT INTO team_order_attendances (order_id, description, photos, revision) VALUES ($1,$2,$3,$4)",
+        [order.id, "Atendimento anterior", "[]", attendanceRevision],
+      );
       await tenantPool.query("DELETE FROM schema_migrations WHERE version = $1", ["009_service_order_scheduled_time"]);
+      await tenantPool.query("DELETE FROM schema_migrations WHERE version = $1", ["011_team_attendance_closures"]);
       await applyTenantMigrations(tenantPool);
       await applyTenantMigrations(tenantPool);
       expect(await repository.findServiceOrder(upgradeCompanyId, order.id))
         .toMatchObject({ problem: "Registro anterior", scheduledTime: null });
+      expect(await repository.getTeamAttendance(upgradeCompanyId, order.id)).toMatchObject({
+        description: "Atendimento anterior", revision: attendanceRevision, closures: [],
+      });
     } finally {
       await tenantPool.end();
     }
@@ -450,17 +493,38 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       name: "Técnico de campo", login: "tecnico", jobTitle: "Técnico", password, permissions,
     }).expect(201);
     const employeeId = created.employee.id;
+    const secondInput = {
+      name: "Segundo técnico", login: "tecnico2", jobTitle: "Técnico", permissions,
+    };
+    const { body: secondCreated } = await manager.post("/api/v1/client/team")
+      .send({ ...secondInput, password }).expect(201);
+    const { body: otherCreated } = await otherManager.post("/api/v1/client/team")
+      .send({ name: "Técnico de outra empresa", login: "outro", jobTitle: "Técnico", password, permissions })
+      .expect(201);
+    const secondEmployeeId = secondCreated.employee.id;
     const { body: customer } = await manager.post("/api/v1/client/customers")
       .send({ name: "Cliente de teste" }).expect(201);
-    const { body: createdOrder } = await manager.post("/api/v1/client/service-orders").send({
+    const orderInput = {
       customerId: customer.customer.id, phone: "11999999999", serviceType: "repair",
       equipment: "Ar condicionado", address: "Rua teste", date: now.slice(0, 10),
       scheduledTime: "10:45", priority: "normal",
-    }).expect(201);
+    };
+    await manager.post("/api/v1/client/service-orders")
+      .send({ ...orderInput, employeeIds: [employeeId, otherCreated.employee.id] }).expect(400);
+    await manager.put(`/api/v1/client/team/${secondEmployeeId}`)
+      .send({ ...secondInput, status: "blocked" }).expect(200);
+    await manager.post("/api/v1/client/service-orders")
+      .send({ ...orderInput, employeeIds: [secondEmployeeId] }).expect(400);
+    expect((await manager.get("/api/v1/client/service-orders").expect(200)).body.orders).toEqual([]);
+    await manager.put(`/api/v1/client/team/${secondEmployeeId}`)
+      .send({ ...secondInput, status: "active" }).expect(200);
+    const { body: createdOrder } = await manager.post("/api/v1/client/service-orders")
+      .send({ ...orderInput, employeeIds: [employeeId, secondEmployeeId] }).expect(201);
     expect(createdOrder.order).toMatchObject({ scheduledTime: "10:45", problem: "" });
     const orderId = createdOrder.order.id;
-    await manager.put(`/api/v1/client/team/orders/${orderId}/assignments`)
-      .send({ employeeIds: [employeeId] }).expect(204);
+    const assignments = await manager.get(`/api/v1/client/team/orders/${orderId}/assignments`).expect(200);
+    expect(assignments.body.employeeIds).toHaveLength(2);
+    expect(assignments.body.employeeIds).toEqual(expect.arrayContaining([employeeId, secondEmployeeId]));
     await otherManager.put(`/api/v1/client/team/orders/${orderId}/assignments`)
       .send({ employeeIds: [employeeId] }).expect(404);
     const employee = request.agent(app);
@@ -468,6 +532,11 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       .send({ companyCode: team.companyCode, login: "tecnico", password }).expect(200);
     expect((await employee.get("/api/v1/team/orders").expect(200)).body.orders)
       .toMatchObject([{ id: orderId, scheduledTime: "10:45", problem: "" }]);
+    const secondEmployee = request.agent(app);
+    await secondEmployee.post("/api/v1/team/auth/login")
+      .send({ companyCode: team.companyCode, login: "tecnico2", password }).expect(200);
+    expect((await secondEmployee.get("/api/v1/team/orders").expect(200)).body.orders)
+      .toMatchObject([{ id: orderId }]);
     await employee.get("/api/v1/client/financial-entries").expect(401);
     await employee.patch(`/api/v1/team/orders/${orderId}/status`)
       .send({ status: "in_progress" }).expect(204);
@@ -475,6 +544,7 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       .send({ note: "Teste em PostgreSQL" }).expect(204);
     expect((await manager.get(`/api/v1/client/team/orders/${orderId}/events`).expect(200)).body.events)
       .toEqual(expect.arrayContaining([
+        expect.objectContaining({ kind: "assignment", actorName: `team-manager-0-${suffix}` }),
         expect.objectContaining({ kind: "status", actorId: employeeId, newStatus: "in_progress" }),
         expect.objectContaining({ kind: "note", actorId: employeeId, note: "Teste em PostgreSQL" }),
       ]));

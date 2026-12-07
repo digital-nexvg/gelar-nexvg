@@ -125,7 +125,7 @@ export type ServiceOrderInput = Omit<
 > &
   Partial<
     Pick<ServiceOrder, "phone" | "equipment" | "address" | "date" | "scheduledTime" | "problem">
-  >;
+  > & { employeeIds?: string[] };
 
 export type Appointment = {
   id: string;

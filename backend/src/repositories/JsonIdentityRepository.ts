@@ -27,6 +27,9 @@ import { AppError, ConflictError } from "../domain/errors.js";
 import {
   companyTeamCode,
   isTeamStatusTransition,
+  type TeamAssignmentUpdate,
+  type TeamAttendance,
+  type AttendanceClosureInput,
   type TeamEmployee,
   type TeamOrderEvent,
   type TeamSession,
@@ -169,6 +172,7 @@ export class JsonIdentityRepository implements ApplicationRepository {
       store.teamSessions = store.teamSessions.filter((item) => item.companyId !== id);
       store.teamAssignments = store.teamAssignments.filter((item) => item.companyId !== id);
       store.teamOrderEvents = store.teamOrderEvents.filter((item) => item.companyId !== id);
+      store.teamAttendances = store.teamAttendances.filter((item) => item.companyId !== id);
       store.sessions = store.sessions.filter(
         (session) =>
           session.companyId !== id &&
@@ -556,7 +560,7 @@ export class JsonIdentityRepository implements ApplicationRepository {
     );
   }
 
-  async createServiceOrder(order: Omit<ServiceOrder, "number">) {
+  async createServiceOrder(order: Omit<ServiceOrder, "number">, assignment?: TeamAssignmentUpdate) {
     return this.mutate((store) => {
       assertCompanyExists(store, order.companyId);
       if (
@@ -577,6 +581,9 @@ export class JsonIdentityRepository implements ApplicationRepository {
         number: `OS-${String(sequence).padStart(4, "0")}`,
       };
       store.serviceOrders.push(createdOrder);
+      if (assignment) {
+        replaceTeamAssignments(store, order.companyId, order.id, assignment.employeeIds, assignment.event);
+      }
       return createdOrder;
     });
   }
@@ -723,17 +730,7 @@ export class JsonIdentityRepository implements ApplicationRepository {
     event: TeamOrderEvent,
   ) {
     await this.mutate((store) => {
-      assertTeamOrderExists(store, companyId, orderId);
-      if (employeeIds.some((id) => !store.teamEmployees.some((employee) =>
-        employee.companyId === companyId && employee.id === id && employee.status === "active",
-      ))) {
-        throw new AppError(400, "EMPLOYEE_INVALID", "Selecione funcionários ativos da empresa.");
-      }
-      store.teamAssignments = store.teamAssignments.filter(
-        (item) => item.companyId !== companyId || item.orderId !== orderId,
-      );
-      store.teamAssignments.push(...employeeIds.map((employeeId) => ({ companyId, orderId, employeeId })));
-      store.teamOrderEvents.push(event);
+      replaceTeamAssignments(store, companyId, orderId, employeeIds, event);
     });
   }
 
@@ -757,6 +754,62 @@ export class JsonIdentityRepository implements ApplicationRepository {
     ).sort((left, right) => left.createdAt.localeCompare(right.createdAt));
   }
 
+  async getTeamAttendance(companyId: string, orderId: string, employeeId?: string) {
+    const store = await this.readStore();
+    assertTeamOrderExists(store, companyId, orderId);
+    if (employeeId) assertTeamOrderAccess(store, companyId, orderId, employeeId);
+    return store.teamAttendances.find((item) => item.companyId === companyId && item.orderId === orderId) ?? null;
+  }
+
+  async saveTeamAttendance(
+    attendance: Omit<TeamAttendance, "closures">, previousRevision: string | null, employeeId: string,
+    sessionId: string, closure: AttendanceClosureInput | null, eventId: string, statusEventId: string, now: string,
+  ) {
+    return this.mutate((store) => {
+      const { companyId, orderId } = attendance;
+      const employee = assertTeamOrderAccess(store, companyId, orderId, employeeId);
+      if (!store.teamSessions.some((session) =>
+        session.companyId === companyId && session.employeeId === employeeId &&
+        session.id === sessionId && Date.parse(session.expiresAt) > Date.parse(now),
+      )) throw new AppError(401, "SESSION_INVALID", "Sessão inválida ou expirada.");
+      const order = assertTeamOrderExists(store, companyId, orderId);
+      if (!employee.permissions.addNotes || (closure && !employee.permissions.updateStatus)) {
+        throw new AppError(403, "PERMISSION_DENIED", "Você não possui permissão para esta ação.");
+      }
+      if (order.status !== "in_progress") {
+        throw new AppError(409, "INVALID_STATUS_TRANSITION", "O atendimento só pode ser salvo enquanto a OS estiver em andamento.");
+      }
+      const index = store.teamAttendances.findIndex((item) => item.companyId === companyId && item.orderId === orderId);
+      if ((index < 0 ? null : store.teamAttendances[index]!.revision) !== previousRevision) {
+        throw new ConflictError("O atendimento foi alterado por outra pessoa. Atualize a página antes de salvar.");
+      }
+      const closures = index < 0 ? [] : store.teamAttendances[index]!.closures;
+      const updated: TeamAttendance = {
+        ...attendance,
+        closures: closure ? [...closures, {
+          ...closure, id: statusEventId, description: attendance.description,
+          employeeId, employeeName: employee.name, closedAt: now,
+        }] : closures,
+      };
+      if (index < 0) store.teamAttendances.push(updated);
+      else store.teamAttendances[index] = updated;
+      store.teamOrderEvents.push({
+        id: eventId, companyId, orderId, actorId: employeeId, actorType: "employee",
+        actorName: employee.name, kind: "note", previousStatus: null, newStatus: null,
+        note: "Atendimento salvo.", createdAt: now,
+      });
+      if (closure) {
+        store.teamOrderEvents.push({
+          id: statusEventId, companyId, orderId, actorId: employeeId, actorType: "employee",
+          actorName: employee.name, kind: "status", previousStatus: order.status,
+          newStatus: "completed", note: null, createdAt: now,
+        });
+        order.status = "completed";
+      }
+      return updated;
+    });
+  }
+
   async updateTeamOrder(
     companyId: string,
     employeeId: string,
@@ -778,6 +831,9 @@ export class JsonIdentityRepository implements ApplicationRepository {
       const isStatus = "status" in action;
       if ((isStatus && !employee.permissions.updateStatus) || (!isStatus && !employee.permissions.addNotes)) {
         throw new AppError(403, "PERMISSION_DENIED", "Você não possui permissão para esta ação.");
+      }
+      if (isStatus && action.status === "completed") {
+        throw new AppError(409, "ATTENDANCE_REQUIRED", "Para encerrar a OS, salve o atendimento com causa, solução e assinatura.");
       }
       if (isStatus && !isTeamStatusTransition(order.status, action.status)) {
         throw new AppError(409, "INVALID_STATUS_TRANSITION", "Não é possível realizar esta alteração de status.");
@@ -993,6 +1049,22 @@ function assertTeamOrderExists(store: DataStore, companyId: string, orderId: str
   );
   if (!order) throw new AppError(404, "SERVICE_ORDER_NOT_FOUND", "Ordem de serviço não encontrada.");
   return order;
+}
+
+function replaceTeamAssignments(
+  store: DataStore, companyId: string, orderId: string, employeeIds: string[], event: TeamOrderEvent,
+) {
+  assertTeamOrderExists(store, companyId, orderId);
+  if (employeeIds.some((id) => !store.teamEmployees.some((employee) =>
+    employee.companyId === companyId && employee.id === id && employee.status === "active",
+  ))) {
+    throw new AppError(400, "EMPLOYEE_INVALID", "Selecione funcionários ativos da empresa.");
+  }
+  store.teamAssignments = store.teamAssignments.filter(
+    (item) => item.companyId !== companyId || item.orderId !== orderId,
+  );
+  store.teamAssignments.push(...employeeIds.map((employeeId) => ({ companyId, orderId, employeeId })));
+  store.teamOrderEvents.push(event);
 }
 
 function assertTeamOrderAccess(store: DataStore, companyId: string, orderId: string, employeeId: string) {

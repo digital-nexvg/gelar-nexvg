@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 const uuidSchema = z.string().uuid();
+export const teamEmployeeIdsSchema = z.array(uuidSchema).max(50)
+  .refine((ids) => new Set(ids).size === ids.length);
 const dateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -178,6 +180,7 @@ export const updateServiceOrderStatusSchema = z.object({
 
 export const createServiceOrderSchema = z.object({
   customerId: uuidSchema,
+  employeeIds: teamEmployeeIdsSchema.optional().default([]),
   phone: z.string().trim().min(7).max(30),
   serviceType: serviceOrderTypeSchema,
   equipment: z.string().trim().min(2).max(120),

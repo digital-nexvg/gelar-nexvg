@@ -34,7 +34,13 @@ export function createApp(
 
   app.disable("x-powered-by");
   app.use(helmet());
-  app.use(express.json({ limit: "32kb" }));
+  const jsonParser = express.json({ limit: "32kb" });
+  app.use((request, response, next) => {
+    if (request.method === "PUT" && /^\/api\/v1\/team\/orders\/[^/]+\/attendance$/.test(request.path)) {
+      return next();
+    }
+    return jsonParser(request, response, next);
+  });
   app.use(cookieParser());
 
   app.get("/api/v1/health", (_request, response) => {

@@ -34,6 +34,32 @@ export type TeamSession = {
   company: { id: string; name: string };
 };
 
+export type AttendancePhoto = {
+  id: string;
+  name: string;
+  type: "image/jpeg" | "image/png" | "image/webp";
+  data: string;
+};
+
+export type Signature = Array<Array<{ x: number; y: number }>>;
+
+export type AttendanceClosure = {
+  id: string;
+  cause: string;
+  solution: string;
+  signature: Signature;
+  description: string;
+  employeeName: string;
+  closedAt: string;
+};
+
+export type TeamAttendance = {
+  description: string;
+  photos: AttendancePhoto[];
+  revision: string;
+  closures: AttendanceClosure[];
+};
+
 type EmployeeInput = Pick<TeamEmployee, "name" | "login" | "jobTitle" | "permissions">;
 
 export const teamApi = {
@@ -52,12 +78,21 @@ export const teamApi = {
     }),
   managementEvents: (orderId: string) =>
     apiRequest<{ events: TeamOrderEvent[] }>(`/client/team/orders/${orderId}/events`),
+  managementAttendance: (orderId: string) =>
+    apiRequest<{ attendance: TeamAttendance | null }>(`/client/team/orders/${orderId}/attendance`),
   login: (companyCode: string, login: string, password: string) =>
     apiRequest<TeamSession>("/team/auth/login", { method: "POST", ...jsonBody({ companyCode, login, password }) }),
   me: () => apiRequest<TeamSession>("/team/auth/me"),
   logout: () => apiRequest<void>("/team/auth/logout", { method: "POST" }),
   orders: () => apiRequest<{ orders: ServiceOrder[] }>("/team/orders"),
   events: (orderId: string) => apiRequest<{ events: TeamOrderEvent[] }>(`/team/orders/${orderId}/events`),
+  attendance: (orderId: string) => apiRequest<{ attendance: TeamAttendance | null }>(`/team/orders/${orderId}/attendance`),
+  saveAttendance: (orderId: string, input: {
+    description: string; photos: AttendancePhoto[]; previousRevision: string | null;
+  } & ({ close: false } | { close: true; closure: { cause: string; solution: string; signature: Signature } })) =>
+    apiRequest<{ attendance: TeamAttendance }>(`/team/orders/${orderId}/attendance`, {
+    method: "PUT", ...jsonBody(input),
+  }),
   updateStatus: (orderId: string, status: "in_progress" | "waiting_parts" | "completed") =>
     apiRequest<void>(`/team/orders/${orderId}/status`, { method: "PATCH", ...jsonBody({ status }) }),
   addNote: (orderId: string, note: string) =>

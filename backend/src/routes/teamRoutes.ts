@@ -1,9 +1,10 @@
-import { Router, type Request, type RequestHandler } from "express";
+import { Router, json, type Request, type RequestHandler } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { SESSION_COOKIE_OPTIONS } from "../auth/tokens.js";
 import { AppError } from "../domain/errors.js";
-import { teamPermissionsSchema } from "../domain/team.js";
+import { attendanceClosureInputSchema, attendancePhotoSchema, teamPermissionsSchema } from "../domain/team.js";
+import { teamEmployeeIdsSchema } from "../domain/operations.js";
 import { passwordSchema } from "../validators/schemas.js";
 import type { ApplicationRepository } from "../repositories/ApplicationRepository.js";
 import { safeEmployee, type TeamService } from "../services/TeamService.js";
@@ -76,7 +77,7 @@ export function createTeamManagementRouter(service: TeamService, repository: App
   });
   router.put("/orders/:orderId/assignments", async (request, response) => {
     const { employeeIds } = z.object({
-      employeeIds: z.array(uuid).max(50).refine((ids) => new Set(ids).size === ids.length),
+      employeeIds: teamEmployeeIdsSchema,
     }).strict().parse(request.body);
     const principal = companyPrincipal(request);
     await service.setAssignments(principal.company.id, idParam(request, "orderId"), employeeIds, principal.user);
@@ -87,6 +88,12 @@ export function createTeamManagementRouter(service: TeamService, repository: App
       companyPrincipal(request).company.id, idParam(request, "orderId"),
     );
     response.json({ events });
+  });
+  router.get("/orders/:orderId/attendance", async (request, response) => {
+    response.set("Cache-Control", "no-store");
+    response.json({ attendance: await repository.getTeamAttendance(
+      companyPrincipal(request).company.id, idParam(request, "orderId"),
+    ) });
   });
   return router;
 }
@@ -142,6 +149,32 @@ export function createTeamPortalRouter(service: TeamService, repository: Applica
       context.company.id, idParam(request, "orderId"), context.employee.id,
     );
     response.json({ events });
+  });
+  router.get("/orders/:orderId/attendance", async (request, response) => {
+    const context = teamContext(request);
+    response.set("Cache-Control", "no-store");
+    response.json({ attendance: await repository.getTeamAttendance(
+      context.company.id, idParam(request, "orderId"), context.employee.id,
+    ) });
+  });
+  router.put("/orders/:orderId/attendance", json({ limit: "35mb" }), async (request, response) => {
+    const fields = {
+      description: z.string().trim().min(1).max(2000),
+      photos: z.array(attendancePhotoSchema).max(5).refine(
+        (photos) => new Set(photos.map((photo) => photo.id)).size === photos.length,
+      ),
+      previousRevision: z.string().uuid().nullable(),
+    };
+    const input = z.discriminatedUnion("close", [
+      z.object({ ...fields, close: z.literal(false) }).strict(),
+      z.object({ ...fields, close: z.literal(true), closure: attendanceClosureInputSchema }).strict(),
+    ]).parse(request.body);
+    const context = teamContext(request);
+    const attendance = await service.saveAttendance(
+      context.company.id, context.employee.id, context.session.id, idParam(request, "orderId"),
+      { ...input, closure: input.close ? input.closure : null },
+    );
+    response.json({ attendance });
   });
   router.patch("/orders/:orderId/status", async (request, response) => {
     const { status } = z.object({
