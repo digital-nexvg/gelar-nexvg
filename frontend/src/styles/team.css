@@ -1,3 +1,154 @@
+.team-login {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  grid-template-rows: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
+  overflow: hidden;
+  padding: clamp(1.5rem, 5vh, 3rem) 1.25rem max(1.25rem, env(safe-area-inset-bottom));
+  background: #071824;
+  color: #fff;
+}
+
+.team-login::before,
+.team-login::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: "";
+  pointer-events: none;
+}
+
+.team-login::before {
+  background: url("/tecnico.avif") center 42% / cover no-repeat;
+  animation: team-login-zoom 3s ease-in-out infinite alternate;
+}
+
+.team-login::after {
+  background: linear-gradient(180deg, rgb(4 17 28 / 72%), rgb(4 17 28 / 48%) 42%, rgb(3 14 24 / 88%));
+}
+
+@keyframes team-login-zoom {
+  from { transform: scale(1); }
+  to { transform: scale(1.16); }
+}
+
+@media (max-width: 600px) {
+  body:has(.team-login) {
+    min-width: 0;
+  }
+
+  .team-login::before {
+    background-position: center;
+    background-size: contain;
+  }
+}
+
+.team-login__header {
+  align-self: end;
+  text-align: center;
+}
+
+.team-login__brand {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(2.4rem, 7vw, 3.5rem);
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  text-shadow: 0 0.2rem 1.5rem rgb(0 0 0 / 45%);
+}
+
+.team-login__brand span {
+  color: #52e4e6;
+}
+
+.team-login__content {
+  display: grid;
+  width: min(100%, 24rem);
+  align-content: center;
+  justify-self: center;
+  padding-block: 1.5rem;
+}
+
+.team-login__form {
+  display: grid;
+  gap: 0.8rem;
+  padding: clamp(1.2rem, 4vw, 1.75rem);
+  border: 1px solid rgb(194 239 242 / 24%);
+  border-radius: 1rem;
+  background: rgb(5 23 34 / 84%);
+  box-shadow: 0 1.25rem 3rem rgb(0 0 0 / 30%);
+}
+
+.team-login__form label {
+  display: grid;
+  gap: 0.3rem;
+  color: #eef7f8;
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+.team-login__form input {
+  width: 100%;
+  min-height: 2.85rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid rgb(205 234 238 / 55%);
+  border-radius: 0.5rem;
+  color: #142e3a;
+  background: #fff;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.team-login__form input:focus-visible,
+.team-login__company-link:focus-visible,
+.team-login__hub:focus-visible {
+  outline: 3px solid #65dce0;
+  outline-offset: 3px;
+}
+
+.team-login__error {
+  margin: 0;
+  color: #ffd2cd;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.team-login__submit {
+  width: 100%;
+  min-height: 2.85rem;
+  margin-top: 0.15rem;
+  justify-content: center;
+}
+
+.team-login__footer {
+  display: grid;
+  align-self: end;
+  justify-items: center;
+  gap: 0.8rem;
+}
+
+.team-login__company-link {
+  color: #e8f5f6;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.team-login__hub img {
+  display: block;
+  width: min(9rem, 45vw);
+  height: auto;
+  border-radius: 0.35rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .team-login::before {
+    animation: none;
+  }
+}
+
 .team-panel {
   display: grid;
   gap: 0.8rem;

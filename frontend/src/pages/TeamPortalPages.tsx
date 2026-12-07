@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Brand } from "../components/Brand";
 import { Button } from "../components/Button";
 import { ModuleIcon } from "../components/ModuleIcon";
 import { TeamAttendance } from "../components/TeamAttendance";
@@ -33,33 +32,33 @@ export function TeamLoginPage() {
   }
 
   return (
-    <main className="password-reset-page">
-      <Brand subtitle="Portal da Equipe" />
-      <section className="login-card">
-        <div className="login-card__heading">
-          <span className="login-card__eyebrow">Operação de campo</span>
-          <h1>Portal da Equipe</h1>
-          <p>Entre para consultar seus atendimentos.</p>
-        </div>
-        <form className="login-form" onSubmit={(event) => void submit(event)}>
-          <label className="login-form__field">Código da empresa
-            <input autoComplete="organization" maxLength={16} minLength={16} onChange={(event) => setCompanyCode(event.target.value)} required value={companyCode} />
+    <main className="team-login">
+      <header className="team-login__header">
+        <h1 className="team-login__brand">Equipe<span>OS</span></h1>
+      </header>
+      <section className="team-login__content" aria-label="Acesso da equipe">
+        <form className="team-login__form" onSubmit={(event) => void submit(event)}>
+          <label>Código da empresa
+            <input autoCapitalize="none" autoComplete="organization" maxLength={16} minLength={16} onChange={(event) => setCompanyCode(event.target.value)} required spellCheck={false} value={companyCode} />
           </label>
-          <label className="login-form__field">Usuário
-            <input autoComplete="username" maxLength={80} onChange={(event) => setLogin(event.target.value)} required value={login} />
+          <label>Login
+            <input autoCapitalize="none" autoComplete="username" maxLength={80} onChange={(event) => setLogin(event.target.value)} required spellCheck={false} value={login} />
           </label>
-          <label className="login-form__field">Senha
+          <label>Senha
             <input autoComplete="current-password" maxLength={72} onChange={(event) => setPassword(event.target.value)} required type="password" value={password} />
           </label>
-          {error ? <p className="login-form__notice login-form__notice--error" role="alert">{error}</p> : null}
-          <Button className="login-form__submit" disabled={submitting} type="submit">
-            {submitting ? "Entrando..." : "Entrar"} <span aria-hidden="true">→</span>
+          {error ? <p className="team-login__error" role="alert">{error}</p> : null}
+          <Button className="team-login__submit" disabled={submitting} type="submit">
+            {submitting ? "Entrando..." : "Entrar"}
           </Button>
         </form>
-        <p className="password-reset-page__back">
-          <Link className="login-form__help" to="/login">Acesso da empresa</Link>
-        </p>
       </section>
+      <footer className="team-login__footer">
+        <Link className="team-login__company-link" to="/login">Acesso da empresa</Link>
+        <Link className="team-login__hub" to="/login" aria-label="NEXVG Hub — acesso da empresa">
+          <img src="/logo.jpg" alt="NEXVG Hub" />
+        </Link>
+      </footer>
     </main>
   );
 }
