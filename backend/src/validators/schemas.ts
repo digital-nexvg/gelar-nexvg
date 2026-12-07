@@ -48,5 +48,14 @@ export const changePasswordSchema = z
     message: "A nova senha deve ser diferente da senha atual.",
   });
 
+export const requestPasswordResetSchema = z.object({
+  email: emailSchema,
+}).strict();
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(32).max(128),
+  newPassword: passwordSchema,
+}).strict();
+
 export const adminLoginSchema = credentialsSchema;
 export const clientLoginSchema = credentialsSchema;

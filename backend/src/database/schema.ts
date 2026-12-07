@@ -86,6 +86,20 @@ const controlPlaneMigrations: Migration[] = [
        CHECK (segment IN ('climatization', 'automotive', 'aesthetics'))`,
     ],
   },
+  {
+    version: "005_client_password_reset_tokens",
+    statements: [
+      `CREATE TABLE password_reset_tokens (
+        id uuid PRIMARY KEY,
+        user_id uuid NOT NULL REFERENCES client_users(id) ON DELETE CASCADE,
+        token_hash text NOT NULL UNIQUE,
+        expires_at timestamptz NOT NULL,
+        created_at timestamptz NOT NULL
+      )`,
+      `CREATE UNIQUE INDEX password_reset_tokens_user_id_unique
+        ON password_reset_tokens (user_id)`,
+    ],
+  },
 ];
 
 const tenantMigrations: Migration[] = [

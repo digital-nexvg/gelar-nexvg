@@ -84,6 +84,43 @@ a {
   min-height: 100vh;
 }
 
+.password-reset-page {
+  display: grid;
+  width: min(100% - 3rem, 30rem);
+  min-height: 100vh;
+  align-content: center;
+  gap: 2rem;
+  margin-inline: auto;
+  padding-block: 2rem;
+}
+
+.password-reset-page__back {
+  margin: 1.25rem 0 0;
+  text-align: center;
+}
+
+.password-reset-page__hint,
+.password-reset-page__invalid p,
+.password-reset-page__message {
+  margin: 0;
+  color: #5e707b;
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.password-reset-page__message {
+  padding: 0.75rem;
+  border-radius: 0.55rem;
+  color: #245f49;
+  background: #edf8f1;
+}
+
+.password-reset-page__invalid {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
 .login-page {
   display: grid;
   width: min(100% - 3rem, 72rem);
@@ -236,6 +273,10 @@ a {
   font-weight: 650;
 }
 
+.login-form__help {
+  text-decoration: none;
+}
+
 .login-form__toggle {
   position: absolute;
   top: 50%;
@@ -291,6 +332,10 @@ a {
   color: #9a5c19;
   font-size: 0.78rem;
   line-height: 1.5;
+}
+
+.login-form__notice--error {
+  color: #a33b35;
 }
 
 .login-card__support {
@@ -424,6 +469,10 @@ a {
 }
 
 @media (max-width: 850px) {
+  .password-reset-page {
+    width: min(100% - 2.5rem, 34rem);
+  }
+
   .login-form__field input:not([type="checkbox"]) {
     font-size: 16px;
   }

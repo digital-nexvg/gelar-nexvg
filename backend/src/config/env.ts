@@ -10,6 +10,9 @@ const environmentSchema = z.object({
   DATA_FILE: z.string().default("data/dev-store.json"),
   DATABASE_URL: z.string().min(1).optional(),
   DATABASE_PROVISIONER_URL: z.string().min(1).optional(),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  RESEND_FROM_EMAIL: z.string().trim().min(1).optional(),
+  APP_BASE_URL: z.string().url().optional(),
   ADMIN_INITIAL_LOGIN: z.string().trim().min(3).max(80).optional(),
   ADMIN_INITIAL_EMAIL: z.string().email().optional(),
   ADMIN_INITIAL_PASSWORD: z

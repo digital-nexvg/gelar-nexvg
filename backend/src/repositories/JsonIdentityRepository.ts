@@ -11,6 +11,7 @@ import {
   type CompanyUser,
   type CompanyWithUsers,
   type DataStore,
+  type PasswordResetToken,
 } from "../domain/models.js";
 import type {
   Appointment,
@@ -67,6 +68,13 @@ export class JsonIdentityRepository implements ApplicationRepository {
       (user) =>
         normalize(user.login) === normalizedLogin ||
         normalize(user.email) === normalizedLogin,
+    );
+  }
+
+  async findClientUserByEmail(email: string) {
+    const normalizedEmail = normalize(email);
+    return (await this.readStore()).users.find(
+      (user) => normalize(user.email) === normalizedEmail,
     );
   }
 
@@ -142,6 +150,9 @@ export class JsonIdentityRepository implements ApplicationRepository {
       );
       store.companies = store.companies.filter((company) => company.id !== id);
       store.users = store.users.filter((user) => user.companyId !== id);
+      store.passwordResetTokens = store.passwordResetTokens.filter(
+        (token) => !userIds.has(token.userId),
+      );
       store.sessions = store.sessions.filter(
         (session) =>
           session.companyId !== id &&
@@ -200,6 +211,55 @@ export class JsonIdentityRepository implements ApplicationRepository {
       user.passwordHash = passwordHash;
       user.mustChangePassword = mustChangePassword;
       revokePrincipalSessions(store, user.id, "client", new Date().toISOString());
+    });
+  }
+
+  async createPasswordResetToken(token: PasswordResetToken) {
+    await this.mutate((store) => {
+      if (!store.users.some((user) => user.id === token.userId)) {
+        throw new AppError(404, "USER_NOT_FOUND", "Usuário não encontrado.");
+      }
+      store.passwordResetTokens = store.passwordResetTokens.filter(
+        (existing) => existing.userId !== token.userId,
+      );
+      store.passwordResetTokens.push(token);
+    });
+  }
+
+  async resetClientPassword(
+    tokenHash: string,
+    passwordHash: string,
+    now: string,
+  ) {
+    return this.mutate((store) => {
+      const token = store.passwordResetTokens.find(
+        (item) =>
+          item.tokenHash === tokenHash &&
+          Date.parse(item.expiresAt) > Date.parse(now),
+      );
+      if (!token) {
+        return false;
+      }
+
+      const user = store.users.find(
+        (item) => item.id === token.userId && item.status === "active",
+      );
+      const company = user
+        ? store.companies.find(
+            (item) => item.id === user.companyId && item.status === "active",
+          )
+        : undefined;
+      if (!user || !company) {
+        return false;
+      }
+
+      user.passwordHash = passwordHash;
+      user.mustChangePassword = false;
+      revokePrincipalSessions(store, user.id, "client", now);
+      store.passwordResetTokens = store.passwordResetTokens.filter(
+        (item) => item.userId !== user.id,
+      );
+      return true;
     });
   }
 

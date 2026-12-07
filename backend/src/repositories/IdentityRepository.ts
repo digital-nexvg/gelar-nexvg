@@ -5,6 +5,7 @@ import type {
   Company,
   CompanyUser,
   CompanyWithUsers,
+  PasswordResetToken,
 } from "../domain/models.js";
 
 export interface IdentityRepository {
@@ -14,6 +15,7 @@ export interface IdentityRepository {
   createAdmin(admin: AdminAccount): Promise<void>;
 
   findClientUserByLogin(login: string): Promise<CompanyUser | undefined>;
+  findClientUserByEmail(email: string): Promise<CompanyUser | undefined>;
   findClientUserById(id: string): Promise<CompanyUser | undefined>;
   updateClientLastSeen(id: string, lastSeenAt: string): Promise<void>;
   createCompanyWithOwner(
@@ -31,6 +33,12 @@ export interface IdentityRepository {
     passwordHash: string,
     mustChangePassword: boolean,
   ): Promise<void>;
+  createPasswordResetToken(token: PasswordResetToken): Promise<void>;
+  resetClientPassword(
+    tokenHash: string,
+    passwordHash: string,
+    now: string,
+  ): Promise<boolean>;
 
   findSessionById(id: string): Promise<AuthSession | undefined>;
   findSessionByRefreshHash(hash: string): Promise<AuthSession | undefined>;

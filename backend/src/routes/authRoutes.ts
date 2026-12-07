@@ -6,6 +6,8 @@ import type { AuthService } from "../services/AuthService.js";
 import {
   changePasswordSchema,
   credentialsSchema,
+  requestPasswordResetSchema,
+  resetPasswordSchema,
 } from "../validators/schemas.js";
 import { createAuthController } from "../controllers/authController.js";
 
@@ -13,6 +15,15 @@ function createLoginLimiter() {
   return rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 10,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+  });
+}
+
+function createPasswordResetLimiter(limit: number) {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit,
     standardHeaders: "draft-8",
     legacyHeaders: false,
   });
@@ -44,6 +55,18 @@ export function createClientAuthRouter(authService: AuthService) {
     createLoginLimiter(),
     validateBody(credentialsSchema),
     controller.clientLogin,
+  );
+  router.post(
+    "/forgot-password",
+    createPasswordResetLimiter(5),
+    validateBody(requestPasswordResetSchema),
+    controller.requestClientPasswordReset,
+  );
+  router.post(
+    "/reset-password",
+    createPasswordResetLimiter(10),
+    validateBody(resetPasswordSchema),
+    controller.resetClientPassword,
   );
   router.post("/refresh", controller.clientRefresh);
   router.post("/logout", controller.clientLogout);

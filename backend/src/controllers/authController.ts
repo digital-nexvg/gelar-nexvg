@@ -13,6 +13,8 @@ import type { AuthService } from "../services/AuthService.js";
 import {
   changePasswordSchema,
   credentialsSchema,
+  requestPasswordResetSchema,
+  resetPasswordSchema,
 } from "../validators/schemas.js";
 
 export function createAuthController(authService: AuthService) {
@@ -98,6 +100,25 @@ export function createAuthController(authService: AuthService) {
       );
       setSessionCookies(response, "client", tokens);
       response.json({ user: publicPrincipal(tokens.principal) });
+    },
+    requestClientPasswordReset: async (
+      request: Request,
+      response: Parameters<RequestHandler>[1],
+    ) => {
+      const { email } = requestPasswordResetSchema.parse(request.body);
+      await authService.requestClientPasswordReset(email);
+      response.status(202).json({
+        message:
+          "Se o e-mail estiver cadastrado, enviaremos um link para redefinir a senha.",
+      });
+    },
+    resetClientPassword: async (
+      request: Request,
+      response: Parameters<RequestHandler>[1],
+    ) => {
+      const { token, newPassword } = resetPasswordSchema.parse(request.body);
+      await authService.resetClientPassword(token, newPassword);
+      response.status(204).end();
     },
     me: (request: Request, response: Parameters<RequestHandler>[1]) => {
       const principal = request.authContext?.principal;

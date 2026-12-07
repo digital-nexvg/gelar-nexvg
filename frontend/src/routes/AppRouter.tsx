@@ -14,6 +14,10 @@ import { LoginPage } from "../pages/LoginPage";
 import { RegistrationCatalogPage } from "../pages/company/RegistrationCatalogPage";
 import { RegistrationFormPage } from "../pages/company/RegistrationFormPage";
 import { ChangePasswordPage } from "../pages/ChangePasswordPage";
+import {
+  ForgotPasswordPage,
+  ResetPasswordPage,
+} from "../pages/PasswordResetPages";
 import { SessionGuard } from "../components/SessionGuard";
 import { APP_ROUTES, REGISTRATION_OPTIONS } from "../types/navigation";
 
@@ -23,6 +27,12 @@ export function AppRouter() {
       <Routes>
         <Route path={APP_ROUTES.access} element={<AccessLayout />}>
           <Route index element={<LoginPage />} />
+        </Route>
+        <Route path="/forgot-password" element={<AccessLayout />}>
+          <Route index element={<ForgotPasswordPage />} />
+        </Route>
+        <Route path="/reset-password" element={<AccessLayout />}>
+          <Route index element={<ResetPasswordPage />} />
         </Route>
         <Route path={APP_ROUTES.adminLogin} element={<AccessLayout />}>
           <Route index element={<AdminLoginPage />} />

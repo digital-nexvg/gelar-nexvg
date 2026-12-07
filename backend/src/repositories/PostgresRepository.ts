@@ -13,6 +13,7 @@ import type {
   CompanyWithUsers,
   DataStore,
 } from "../domain/models.js";
+import type { PasswordResetToken } from "../domain/models.js";
 import type {
   Appointment,
   Customer,
@@ -176,6 +177,17 @@ export class PostgresRepository implements ApplicationRepository {
        JOIN client_users u ON u.id = i.user_id
        WHERE i.identifier = $1`,
       [normalize(login)],
+    );
+    return result.rows[0] ? mapClientUser(result.rows[0]) : undefined;
+  }
+
+  async findClientUserByEmail(email: string) {
+    await this.initialize();
+    const result = await this.controlPool.query<ClientUserRow>(
+      `SELECT id, company_id, login, email, password_hash, status,
+              must_change_password, last_seen_at, created_at
+       FROM client_users WHERE lower(btrim(email)) = $1 LIMIT 1`,
+      [normalize(email)],
     );
     return result.rows[0] ? mapClientUser(result.rows[0]) : undefined;
   }
@@ -367,6 +379,71 @@ export class PostgresRepository implements ApplicationRepository {
          WHERE principal_type = 'client' AND principal_id = $1 AND revoked_at IS NULL`,
         [id, new Date().toISOString()],
       );
+    });
+  }
+
+  async createPasswordResetToken(token: PasswordResetToken) {
+    await this.initialize();
+    await this.controlPool.query(
+      `INSERT INTO password_reset_tokens (
+         id, user_id, token_hash, expires_at, created_at
+       ) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (user_id) DO UPDATE SET
+         id = EXCLUDED.id,
+         token_hash = EXCLUDED.token_hash,
+         expires_at = EXCLUDED.expires_at,
+         created_at = EXCLUDED.created_at`,
+      [
+        token.id,
+        token.userId,
+        token.tokenHash,
+        token.expiresAt,
+        token.createdAt,
+      ],
+    );
+  }
+
+  async resetClientPassword(
+    tokenHash: string,
+    passwordHash: string,
+    now: string,
+  ) {
+    await this.initialize();
+    return withTransaction(this.controlPool, async (client) => {
+      const tokenResult = await client.query<{ user_id: string }>(
+        `SELECT token.user_id
+         FROM password_reset_tokens token
+         JOIN client_users user_account ON user_account.id = token.user_id
+         JOIN companies company ON company.id = user_account.company_id
+         WHERE token.token_hash = $1
+           AND token.expires_at > $2
+           AND user_account.status = 'active'
+           AND company.status = 'active'
+         FOR UPDATE OF token, user_account, company`,
+        [tokenHash, now],
+      );
+      const userId = tokenResult.rows[0]?.user_id;
+      if (!userId) {
+        return false;
+      }
+
+      await client.query(
+        `UPDATE client_users
+         SET password_hash = $2, must_change_password = false
+         WHERE id = $1`,
+        [userId, passwordHash],
+      );
+      await client.query(
+        `UPDATE auth_sessions SET revoked_at = $2
+         WHERE principal_type = 'client' AND principal_id = $1
+           AND revoked_at IS NULL`,
+        [userId, now],
+      );
+      await client.query(
+        "DELETE FROM password_reset_tokens WHERE user_id = $1",
+        [userId],
+      );
+      return true;
     });
   }
 

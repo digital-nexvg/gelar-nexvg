@@ -7,6 +7,8 @@ import type { ApplicationRepository } from "./repositories/ApplicationRepository
 import { createRepository } from "./repositories/createRepository.js";
 import { AdminCompanyService } from "./services/AdminCompanyService.js";
 import { AuthService } from "./services/AuthService.js";
+import { ResendPasswordResetEmailSender } from "./services/PasswordResetEmailSender.js";
+import type { PasswordResetEmailSender } from "./services/PasswordResetEmailSender.js";
 import { OperationalService } from "./services/OperationalService.js";
 import { createAdminAuthRouter, createClientAuthRouter } from "./routes/authRoutes.js";
 import { createAdminCompanyRouter } from "./routes/adminCompanyRoutes.js";
@@ -15,9 +17,15 @@ import { AppError } from "./domain/errors.js";
 
 export function createApp(
   repository: ApplicationRepository = createRepository(),
+  passwordResetEmailSender: PasswordResetEmailSender =
+    new ResendPasswordResetEmailSender(
+      env.RESEND_API_KEY,
+      env.RESEND_FROM_EMAIL,
+      env.APP_BASE_URL,
+    ),
 ) {
   const app = express();
-  const authService = new AuthService(repository);
+  const authService = new AuthService(repository, passwordResetEmailSender);
   const companyService = new AdminCompanyService(repository);
   const operationalService = new OperationalService(repository);
 

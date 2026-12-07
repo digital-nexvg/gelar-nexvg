@@ -1,15 +1,20 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Brand } from "../components/Brand";
 import { Button } from "../components/Button";
 import { ApiError, apiRequest, jsonBody, type SessionUser } from "../services/api";
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(
+    location.state?.passwordReset
+      ? "Sua senha foi redefinida. Entre com a nova senha."
+      : "",
+  );
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -94,11 +99,11 @@ export function LoginPage() {
                   autoComplete="current-password"
                   id="password"
                   name="password"
-                    onChange={(event) => setPassword(event.target.value)}
+                  onChange={(event) => setPassword(event.target.value)}
                   placeholder="Digite sua senha"
                   required
                   type={passwordVisible ? "text" : "password"}
-                    value={password}
+                  value={password}
                 />
                 <button
                   aria-label={passwordVisible ? "Ocultar senha" : "Mostrar senha"}
@@ -117,13 +122,12 @@ export function LoginPage() {
                 <input name="remember" type="checkbox" />
                 <span>Manter conectado</span>
               </label>
-              <button
+              <Link
                 className="login-form__help"
-                onClick={() => setNotice("Solicite a redefinição à equipe NEXVG.")}
-                type="button"
+                to="/forgot-password"
               >
                 Esqueceu a senha?
-              </button>
+              </Link>
             </div>
 
             <Button

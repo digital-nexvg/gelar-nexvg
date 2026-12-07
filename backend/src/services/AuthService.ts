@@ -1,12 +1,14 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { AppError } from "../domain/errors.js";
 import type {
   AuthSession,
   CompanyUser,
+  PasswordResetToken,
   SessionPrincipal,
 } from "../domain/models.js";
 import type { IdentityRepository } from "../repositories/IdentityRepository.js";
 import { hashPassword, verifyPassword } from "../auth/passwords.js";
+import type { PasswordResetEmailSender } from "./PasswordResetEmailSender.js";
 import {
   createRefreshToken,
   hashRefreshToken,
@@ -21,8 +23,13 @@ export type AuthTokens = {
   principal: SessionPrincipal;
 };
 
+const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
+
 export class AuthService {
-  constructor(private readonly repository: IdentityRepository) {}
+  constructor(
+    private readonly repository: IdentityRepository,
+    private readonly passwordResetEmailSender: PasswordResetEmailSender,
+  ) {}
 
   async loginAdmin(login: string, password: string): Promise<AuthTokens> {
     const admin = await this.repository.findAdminByLogin(login);
@@ -176,6 +183,53 @@ export class AuthService {
     return this.createSession(refreshedPrincipal);
   }
 
+  async requestClientPasswordReset(email: string) {
+    this.passwordResetEmailSender.assertConfigured();
+    const user = await this.repository.findClientUserByEmail(email);
+    if (!user || user.status !== "active") {
+      return;
+    }
+    const company = await this.repository.findCompanyById(user.companyId);
+    if (!company || company.status !== "active") {
+      return;
+    }
+
+    const rawToken = randomBytes(32).toString("base64url");
+    const now = new Date();
+    const token: PasswordResetToken = {
+      id: randomUUID(),
+      userId: user.id,
+      tokenHash: hashPasswordResetToken(rawToken),
+      expiresAt: new Date(now.getTime() + PASSWORD_RESET_TTL_MS).toISOString(),
+      createdAt: now.toISOString(),
+    };
+    await this.repository.createPasswordResetToken(token);
+
+    try {
+      await this.passwordResetEmailSender.sendPasswordResetEmail(
+        user.email,
+        this.passwordResetEmailSender.buildResetUrl(rawToken),
+      );
+    } catch (error) {
+      console.error("Falha ao enviar e-mail de redefinição de senha:", error);
+    }
+  }
+
+  async resetClientPassword(token: string, newPassword: string) {
+    const updated = await this.repository.resetClientPassword(
+      hashPasswordResetToken(token),
+      await hashPassword(newPassword),
+      new Date().toISOString(),
+    );
+    if (!updated) {
+      throw new AppError(
+        400,
+        "PASSWORD_RESET_INVALID",
+        "Este link é inválido ou expirou. Solicite uma nova redefinição.",
+      );
+    }
+  }
+
   async logout(sessionId: string) {
     await this.repository.revokeSession(sessionId, new Date().toISOString());
   }
@@ -258,6 +312,10 @@ export class AuthService {
     await this.repository.updateClientLastSeen(user.id, updatedAt);
     user.lastSeenAt = updatedAt;
   }
+}
+
+function hashPasswordResetToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
 }
 
 function invalidCredentials() {

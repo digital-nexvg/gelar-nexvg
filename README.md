@@ -67,6 +67,9 @@ O roteamento dos dados operacionais usa o `companyId` da sessão validada no bac
 
 - **Administrador:** login, renovação e encerramento de sessão; consulta da sessão; listagem, cadastro e exclusão permanente de empresas; consulta de usuários; criação de acessos adicionais; bloqueio e desbloqueio de empresas/usuários; redefinição de senha provisória. A exclusão permanente remove os usuários, sessões e o banco operacional da empresa.
 - **Cliente:** login, renovação e encerramento de sessão; consulta da sessão e do perfil; troca obrigatória da senha provisória no primeiro acesso; dashboard com lucro líquido; cadastro e listagem de clientes, lançamentos financeiros, ordens de serviço, agendamentos e itens de estoque com custo unitário; consumo opcional de materiais por OS com baixa automática; atualização de status financeiro/OS; registro e consulta de movimentações de estoque.
+- **Recuperação de senha do cliente:** solicitação pelo e-mail cadastrado e redefinição por link de uso único, válido por 30 minutos.
+
+Para habilitar o envio dos links, configure `RESEND_API_KEY`, `RESEND_FROM_EMAIL` (domínio verificado no Resend) e `APP_BASE_URL` com a URL pública do frontend no serviço do backend. Sem essas configurações, o endpoint de solicitação informa que a recuperação está temporariamente indisponível.
 
 As rotas empresariais usam a empresa vinculada à sessão validada no backend. Os registros são isolados por empresa. No cadastro de cliente, somente o nome é obrigatório; e-mail, telefone, documento e endereço são opcionais. Para o segmento automotivo, também é possível registrar placa, marca, modelo, ano e cor do veículo. A interface de estética adapta cadastros e linguagem para clientes, procedimentos, agenda e produtos/insumos. Receitas, ordens e agendamentos precisam ser associados a um cliente cadastrado; o estoque inicial cria uma movimentação de entrada, e o backend impede saídas maiores que o saldo disponível.
 
@@ -180,7 +183,7 @@ O teste `postgres.integration.test.ts` executa somente quando `NEXVG_POSTGRES_TE
 
 Fase atual: autenticação, gestão de empresas e fluxos operacionais funcionais localmente; adaptador PostgreSQL, migrações e provisionamento de um banco por empresa implementados. O administrador pode cadastrar cada empresa como climatização/refrigeração, loja automotiva ou clínica de estética. A interface e os cadastros adaptam os rótulos ao segmento, mantendo o mesmo backend e a separação de dados por empresa. No segmento automotivo, clientes podem ser associados aos dados do veículo, e ordens de serviço e estoque oferecem categorias automotivas. No segmento de estética, os procedimentos compartilham o fluxo de ordens de serviço existente e a interface apresenta opções de procedimentos, agenda, clientes e produtos/insumos. No primeiro acesso, o cliente deve trocar a senha provisória.
 
-O serviço PostgreSQL e as credenciais de conexão precisam ser configurados no ambiente para ativar e validar a persistência SQL. Recuperação de senha e hospedagem continuam fora do escopo atual.
+O serviço PostgreSQL e as credenciais de conexão precisam ser configurados no ambiente para ativar e validar a persistência SQL. A recuperação por e-mail depende da configuração do provedor de envio descrita acima.
 
 ---
 

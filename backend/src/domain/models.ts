@@ -58,12 +58,21 @@ export const authSessionSchema = z.object({
   createdAt: z.string().datetime(),
 });
 
+export const passwordResetTokenSchema = z.object({
+  id: z.string().uuid(),
+  userId: z.string().uuid(),
+  tokenHash: z.string().regex(/^[a-f0-9]{64}$/),
+  expiresAt: z.string().datetime(),
+  createdAt: z.string().datetime(),
+}).strict();
+
 export const dataStoreSchema = z
   .object({
     admins: z.array(adminAccountSchema),
     companies: z.array(companySchema),
     users: z.array(companyUserSchema),
     sessions: z.array(authSessionSchema),
+    passwordResetTokens: z.array(passwordResetTokenSchema).default([]),
     customers: z.array(customerSchema).default([]),
     financialEntries: z.array(financialEntrySchema).default([]),
     serviceOrders: z.array(serviceOrderSchema).default([]),
@@ -81,6 +90,7 @@ export type AdminAccount = z.infer<typeof adminAccountSchema>;
 export type Company = z.infer<typeof companySchema>;
 export type CompanyUser = z.infer<typeof companyUserSchema>;
 export type AuthSession = z.infer<typeof authSessionSchema>;
+export type PasswordResetToken = z.infer<typeof passwordResetTokenSchema>;
 export type DataStore = z.infer<typeof dataStoreSchema>;
 
 export type CompanyWithUsers = {
@@ -98,6 +108,7 @@ export function newDataStore(): DataStore {
     companies: [],
     users: [],
     sessions: [],
+    passwordResetTokens: [],
     customers: [],
     financialEntries: [],
     serviceOrders: [],

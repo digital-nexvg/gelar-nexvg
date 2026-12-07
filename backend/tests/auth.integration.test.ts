@@ -7,6 +7,7 @@ import request from "supertest";
 import { hashPassword } from "../src/auth/passwords.js";
 import { createApp } from "../src/app.js";
 import { JsonIdentityRepository } from "../src/repositories/JsonIdentityRepository.js";
+import type { PasswordResetEmailSender } from "../src/services/PasswordResetEmailSender.js";
 
 const initialAdminPassword = "Admin-Password-For-Test-42";
 const temporaryClientPassword = "Temporary-Client-Pass-42";
@@ -17,6 +18,7 @@ describe("authentication and company access", () => {
   let repository: JsonIdentityRepository;
   let app: ReturnType<typeof createApp>;
   let adminAgent: ReturnType<typeof request.agent>;
+  let sentResetEmail: { recipient: string; resetUrl: string } | undefined;
 
   beforeEach(async () => {
     directory = await mkdtemp(path.join(tmpdir(), "nexvg-auth-"));
@@ -31,7 +33,17 @@ describe("authentication and company access", () => {
       status: "active",
       createdAt: new Date().toISOString(),
     });
-    app = createApp(repository);
+    sentResetEmail = undefined;
+    const passwordResetEmailSender: PasswordResetEmailSender = {
+      assertConfigured() {},
+      buildResetUrl(token) {
+        return `https://nexvg.test/reset-password?token=${token}`;
+      },
+      async sendPasswordResetEmail(recipient, resetUrl) {
+        sentResetEmail = { recipient, resetUrl };
+      },
+    };
+    app = createApp(repository, passwordResetEmailSender);
     adminAgent = request.agent(app);
   });
 
@@ -160,6 +172,79 @@ describe("authentication and company access", () => {
     expect(stored).toContain("$2");
     expect(stored).not.toContain(temporaryClientPassword);
     expect(stored).not.toContain(permanentClientPassword);
+  });
+
+  it("resets a client password once using the email link and revokes existing sessions", async () => {
+    await adminAgent
+      .post("/api/v1/admin/auth/login")
+      .send({ login: "nexvg-admin", password: initialAdminPassword })
+      .expect(200);
+    const created = await adminAgent
+      .post("/api/v1/admin/companies")
+      .send({
+        companyName: "Recuperação Teste",
+        email: "contato@recuperacaoteste.test",
+        login: "recuperacao-teste",
+        temporaryPassword: temporaryClientPassword,
+      })
+      .expect(201);
+    const clientAgent = request.agent(app);
+    await clientAgent
+      .post("/api/v1/client/auth/login")
+      .send({ login: "recuperacao-teste", password: temporaryClientPassword })
+      .expect(200);
+
+    const unknownEmailResponse = await request(app)
+      .post("/api/v1/client/auth/forgot-password")
+      .send({ email: "nao-cadastrado@example.test" })
+      .expect(202);
+    expect(unknownEmailResponse.body.message).toBe(
+      "Se o e-mail estiver cadastrado, enviaremos um link para redefinir a senha.",
+    );
+    expect(sentResetEmail).toBeUndefined();
+
+    await request(app)
+      .post("/api/v1/client/auth/forgot-password")
+      .send({ email: "CONTATO@RECUPERACAOTESTE.TEST" })
+      .expect(202);
+    expect(sentResetEmail?.recipient).toBe("contato@recuperacaoteste.test");
+    const rawToken = new URL(sentResetEmail!.resetUrl).searchParams.get("token");
+    expect(rawToken).toBeTruthy();
+
+    const storedBeforeReset = await readFile(
+      path.join(directory, "dev-store.json"),
+      "utf8",
+    );
+    expect(storedBeforeReset).not.toContain(rawToken);
+
+    await request(app)
+      .post("/api/v1/client/auth/reset-password")
+      .send({ token: rawToken, newPassword: permanentClientPassword })
+      .expect(204);
+    await clientAgent.get("/api/v1/client/profile").expect(401);
+    await request(app)
+      .post("/api/v1/client/auth/login")
+      .send({ login: "recuperacao-teste", password: temporaryClientPassword })
+      .expect(401);
+    const loginWithNewPassword = await request(app)
+      .post("/api/v1/client/auth/login")
+      .send({ login: "recuperacao-teste", password: permanentClientPassword })
+      .expect(200);
+    expect(loginWithNewPassword.body.user.mustChangePassword).toBe(false);
+
+    await request(app)
+      .post("/api/v1/client/auth/reset-password")
+      .send({ token: rawToken, newPassword: temporaryClientPassword })
+      .expect(400);
+
+    const storedAfterReset = await readFile(
+      path.join(directory, "dev-store.json"),
+      "utf8",
+    );
+    expect(storedAfterReset).not.toContain(rawToken);
+    expect(storedAfterReset).not.toContain(temporaryClientPassword);
+    expect(storedAfterReset).not.toContain(permanentClientPassword);
+    expect(created.body.initialUser.mustChangePassword).toBe(true);
   });
 
   it("uses the automotive segment and persists vehicle details on customers", async () => {
