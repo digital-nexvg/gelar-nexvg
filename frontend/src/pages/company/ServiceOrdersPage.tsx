@@ -3,6 +3,7 @@ import { useOutletContext } from "react-router-dom";
 import { MetricCard } from "../../components/MetricCard";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusBadge, type StatusValue } from "../../components/StatusBadge";
+import { TeamOrderAssignment } from "../../components/TeamOrderAssignment";
 import { ApiError, type CompanySessionUser } from "../../services/api";
 import {
   operationsApi,
@@ -408,6 +409,9 @@ export function ServiceOrdersPage() {
               {saving ? <small>Salvando status...</small> : null}
             </label>
           </div>
+          {!isAutomotive && !isAesthetics ? (
+            <TeamOrderAssignment key={selectedOrder.id} order={selectedOrder} />
+          ) : null}
         </section>
       ) : null}
     </div>

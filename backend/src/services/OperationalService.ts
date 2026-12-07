@@ -292,8 +292,21 @@ export class OperationalService {
     companyId: string,
     orderId: string,
     status: ServiceOrder["status"],
+    actor: { id: string; login: string },
   ) {
-    return this.repository.updateServiceOrderStatus(companyId, orderId, status);
+    return this.repository.updateServiceOrderStatus(companyId, orderId, status, {
+      id: randomUUID(),
+      companyId,
+      orderId,
+      actorId: actor.id,
+      actorType: "client",
+      actorName: actor.login,
+      kind: "status",
+      previousStatus: null,
+      newStatus: status,
+      note: null,
+      createdAt: new Date().toISOString(),
+    });
   }
 
   async listAppointments(companyId: string) {

@@ -100,6 +100,17 @@ const controlPlaneMigrations: Migration[] = [
         ON password_reset_tokens (user_id)`,
     ],
   },
+  {
+    version: "006_company_team_codes",
+    statements: [
+      "ALTER TABLE companies ADD COLUMN team_code text",
+      "ALTER TABLE companies ADD COLUMN team_session_version integer NOT NULL DEFAULT 0",
+      "UPDATE companies SET team_code = left(replace(id::text, '-', ''), 16)",
+      "ALTER TABLE companies ALTER COLUMN team_code SET NOT NULL",
+      `CREATE UNIQUE INDEX companies_team_code_unique
+       ON companies (team_code)`,
+    ],
+  },
 ];
 
 const tenantMigrations: Migration[] = [
@@ -302,6 +313,52 @@ const tenantMigrations: Migration[] = [
            'massage', 'hair_removal', 'other_aesthetic'
          )
        )`,
+    ],
+  },
+  {
+    version: "008_team_portal",
+    statements: [
+      `CREATE TABLE team_employees (
+        id uuid PRIMARY KEY,
+        name text NOT NULL,
+        login text NOT NULL,
+        job_title text NOT NULL,
+        password_hash text NOT NULL,
+        status text NOT NULL CHECK (status IN ('active', 'blocked')),
+        view_all_orders boolean NOT NULL,
+        update_status boolean NOT NULL,
+        add_notes boolean NOT NULL,
+        created_at timestamptz NOT NULL
+      )`,
+      `CREATE UNIQUE INDEX team_employees_login_unique
+       ON team_employees (lower(btrim(login)))`,
+      `CREATE TABLE team_sessions (
+        id uuid PRIMARY KEY,
+        employee_id uuid NOT NULL REFERENCES team_employees(id) ON DELETE CASCADE,
+        expires_at timestamptz NOT NULL
+      )`,
+      `CREATE INDEX team_sessions_employee_index ON team_sessions (employee_id)`,
+      `CREATE TABLE team_order_assignments (
+        order_id uuid NOT NULL REFERENCES service_orders(id) ON DELETE CASCADE,
+        employee_id uuid NOT NULL REFERENCES team_employees(id),
+        PRIMARY KEY (order_id, employee_id)
+      )`,
+      `CREATE INDEX team_order_assignments_employee_index
+       ON team_order_assignments (employee_id, order_id)`,
+      `CREATE TABLE team_order_events (
+        id uuid PRIMARY KEY,
+        order_id uuid NOT NULL REFERENCES service_orders(id) ON DELETE CASCADE,
+        actor_id uuid NOT NULL,
+        actor_type text NOT NULL CHECK (actor_type IN ('client', 'employee')),
+        actor_name text NOT NULL,
+        kind text NOT NULL CHECK (kind IN ('status', 'note', 'assignment')),
+        previous_status text,
+        new_status text,
+        note text,
+        created_at timestamptz NOT NULL
+      )`,
+      `CREATE INDEX team_order_events_order_index
+       ON team_order_events (order_id, created_at)`,
     ],
   },
 ];

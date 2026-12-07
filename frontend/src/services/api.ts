@@ -118,5 +118,5 @@ async function send(path: string, init: RequestInit) {
 }
 
 function isAuthEndpoint(path: string) {
-  return /\/auth\/(login|refresh|logout)$/.test(path);
+  return path.startsWith("/team/") || /\/auth\/(login|refresh|logout)$/.test(path);
 }

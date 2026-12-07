@@ -3,10 +3,15 @@ import { authenticate, requirePasswordChanged } from "../middleware/authenticate
 import type { AuthService } from "../services/AuthService.js";
 import type { OperationalService } from "../services/OperationalService.js";
 import { createOperationalRouter } from "./operationalRoutes.js";
+import { createTeamManagementRouter } from "./teamRoutes.js";
+import type { TeamService } from "../services/TeamService.js";
+import type { ApplicationRepository } from "../repositories/ApplicationRepository.js";
 
 export function createClientPortalRouter(
   authService: AuthService,
   operationalService: OperationalService,
+  teamService: TeamService,
+  repository: ApplicationRepository,
 ) {
   const router = Router();
   router.use(authenticate(authService, "client"), requirePasswordChanged);
@@ -33,6 +38,7 @@ export function createClientPortalRouter(
       },
     });
   });
+  router.use("/team", createTeamManagementRouter(teamService, repository));
   router.use(createOperationalRouter(operationalService));
   return router;
 }

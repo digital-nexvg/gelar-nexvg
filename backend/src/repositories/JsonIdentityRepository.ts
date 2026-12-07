@@ -24,6 +24,13 @@ import type {
 } from "../domain/operations.js";
 import type { CreateServiceOrderMaterial } from "../domain/operations.js";
 import { AppError, ConflictError } from "../domain/errors.js";
+import {
+  companyTeamCode,
+  isTeamStatusTransition,
+  type TeamEmployee,
+  type TeamOrderEvent,
+  type TeamSession,
+} from "../domain/team.js";
 import type { ApplicationRepository } from "./ApplicationRepository.js";
 
 export class JsonIdentityRepository implements ApplicationRepository {
@@ -95,6 +102,9 @@ export class JsonIdentityRepository implements ApplicationRepository {
   async createCompanyWithOwner(company: Company, user: CompanyUser) {
     await this.mutate((store) => {
       assertUniqueClientIdentity(store, user);
+      if (store.companies.some((item) => companyTeamCode(item.id) === companyTeamCode(company.id))) {
+        throw new ConflictError("Não foi possível gerar o código da empresa. Tente novamente.");
+      }
       store.companies.push(company);
       store.users.push(user);
     });
@@ -132,6 +142,8 @@ export class JsonIdentityRepository implements ApplicationRepository {
       }
       company.status = status;
       if (status === "blocked") {
+        company.teamSessionVersion = (company.teamSessionVersion ?? 0) + 1;
+        store.teamSessions = store.teamSessions.filter((session) => session.companyId !== id);
         revokeCompanySessions(store, id, new Date().toISOString());
       }
     });
@@ -153,6 +165,10 @@ export class JsonIdentityRepository implements ApplicationRepository {
       store.passwordResetTokens = store.passwordResetTokens.filter(
         (token) => !userIds.has(token.userId),
       );
+      store.teamEmployees = store.teamEmployees.filter((item) => item.companyId !== id);
+      store.teamSessions = store.teamSessions.filter((item) => item.companyId !== id);
+      store.teamAssignments = store.teamAssignments.filter((item) => item.companyId !== id);
+      store.teamOrderEvents = store.teamOrderEvents.filter((item) => item.companyId !== id);
       store.sessions = store.sessions.filter(
         (session) =>
           session.companyId !== id &&
@@ -569,6 +585,7 @@ export class JsonIdentityRepository implements ApplicationRepository {
     companyId: string,
     orderId: string,
     status: ServiceOrder["status"],
+    event: TeamOrderEvent,
   ) {
     await this.mutate((store) => {
       const order = store.serviceOrders.find(
@@ -581,7 +598,200 @@ export class JsonIdentityRepository implements ApplicationRepository {
           "Ordem de serviço não encontrada.",
         );
       }
-      order.status = status;
+      if (order.status !== status) {
+        store.teamOrderEvents.push({ ...event, previousStatus: order.status });
+        order.status = status;
+      }
+    });
+  }
+
+  async findCompanyByTeamCode(code: string) {
+    return (await this.readStore()).companies.find(
+      (company) => companyTeamCode(company.id) === code,
+    );
+  }
+
+  async listTeamEmployees(companyId: string) {
+    return (await this.readStore()).teamEmployees.filter(
+      (employee) => employee.companyId === companyId,
+    );
+  }
+
+  async findTeamEmployee(companyId: string, employeeId: string) {
+    return (await this.readStore()).teamEmployees.find(
+      (employee) => employee.companyId === companyId && employee.id === employeeId,
+    );
+  }
+
+  async findTeamEmployeeByLogin(companyId: string, login: string) {
+    return (await this.readStore()).teamEmployees.find(
+      (employee) =>
+        employee.companyId === companyId && normalize(employee.login) === normalize(login),
+    );
+  }
+
+  async createTeamEmployee(employee: TeamEmployee) {
+    await this.mutate((store) => {
+      assertCompanyExists(store, employee.companyId);
+      if (store.teamEmployees.some((item) =>
+        item.companyId === employee.companyId && normalize(item.login) === normalize(employee.login),
+      )) {
+        throw new ConflictError("Já existe um funcionário com este identificador.");
+      }
+      store.teamEmployees.push(employee);
+    });
+  }
+
+  async updateTeamEmployee(employee: TeamEmployee) {
+    await this.mutate((store) => {
+      const index = store.teamEmployees.findIndex(
+        (item) => item.companyId === employee.companyId && item.id === employee.id,
+      );
+      if (index < 0) throw new AppError(404, "EMPLOYEE_NOT_FOUND", "Funcionário não encontrado.");
+      if (store.teamEmployees.some((item) =>
+        item.companyId === employee.companyId &&
+        item.id !== employee.id &&
+        normalize(item.login) === normalize(employee.login),
+      )) {
+        throw new ConflictError("Já existe um funcionário com este identificador.");
+      }
+      store.teamEmployees[index] = {
+        ...employee,
+        passwordHash: store.teamEmployees[index]!.passwordHash,
+      };
+      if (employee.status === "blocked") {
+        store.teamSessions = store.teamSessions.filter(
+          (session) => session.companyId !== employee.companyId || session.employeeId !== employee.id,
+        );
+      }
+    });
+  }
+
+  async resetTeamPassword(companyId: string, employeeId: string, passwordHash: string) {
+    await this.mutate((store) => {
+      const employee = store.teamEmployees.find(
+        (item) => item.companyId === companyId && item.id === employeeId,
+      );
+      if (!employee) throw new AppError(404, "EMPLOYEE_NOT_FOUND", "Funcionário não encontrado.");
+      employee.passwordHash = passwordHash;
+      store.teamSessions = store.teamSessions.filter(
+        (session) => session.companyId !== companyId || session.employeeId !== employeeId,
+      );
+    });
+  }
+
+  async createTeamSession(session: TeamSession, expectedPasswordHash: string) {
+    await this.mutate((store) => {
+      const employee = store.teamEmployees.find((item) =>
+        item.companyId === session.companyId && item.id === session.employeeId &&
+        item.status === "active" && item.passwordHash === expectedPasswordHash,
+      );
+      if (!employee) throw new AppError(401, "SESSION_INVALID", "Sessão inválida ou expirada.");
+      store.teamSessions = store.teamSessions.filter(
+        (item) => Date.parse(item.expiresAt) > Date.now(),
+      );
+      store.teamSessions.push(session);
+    });
+  }
+
+  async findTeamSession(companyId: string, sessionId: string) {
+    return (await this.readStore()).teamSessions.find(
+      (session) => session.companyId === companyId && session.id === sessionId,
+    );
+  }
+
+  async deleteTeamSession(companyId: string, sessionId: string) {
+    await this.mutate((store) => {
+      store.teamSessions = store.teamSessions.filter(
+        (session) => session.companyId !== companyId || session.id !== sessionId,
+      );
+    });
+  }
+
+  async listTeamOrderAssignments(companyId: string, orderId: string) {
+    const store = await this.readStore();
+    assertTeamOrderExists(store, companyId, orderId);
+    return store.teamAssignments
+      .filter((item) => item.companyId === companyId && item.orderId === orderId)
+      .map((item) => item.employeeId);
+  }
+
+  async setTeamOrderAssignments(
+    companyId: string,
+    orderId: string,
+    employeeIds: string[],
+    event: TeamOrderEvent,
+  ) {
+    await this.mutate((store) => {
+      assertTeamOrderExists(store, companyId, orderId);
+      if (employeeIds.some((id) => !store.teamEmployees.some((employee) =>
+        employee.companyId === companyId && employee.id === id && employee.status === "active",
+      ))) {
+        throw new AppError(400, "EMPLOYEE_INVALID", "Selecione funcionários ativos da empresa.");
+      }
+      store.teamAssignments = store.teamAssignments.filter(
+        (item) => item.companyId !== companyId || item.orderId !== orderId,
+      );
+      store.teamAssignments.push(...employeeIds.map((employeeId) => ({ companyId, orderId, employeeId })));
+      store.teamOrderEvents.push(event);
+    });
+  }
+
+  async listTeamOrders(companyId: string, employeeId: string) {
+    const store = await this.readStore();
+    const employee = activeTeamEmployee(store, companyId, employeeId);
+    return store.serviceOrders.filter((order) =>
+      order.companyId === companyId &&
+      (employee.permissions.viewAllOrders || store.teamAssignments.some((item) =>
+        item.companyId === companyId && item.orderId === order.id && item.employeeId === employeeId,
+      )),
+    );
+  }
+
+  async listTeamOrderEvents(companyId: string, orderId: string, employeeId?: string) {
+    const store = await this.readStore();
+    assertTeamOrderExists(store, companyId, orderId);
+    if (employeeId) assertTeamOrderAccess(store, companyId, orderId, employeeId);
+    return store.teamOrderEvents.filter(
+      (item) => item.companyId === companyId && item.orderId === orderId,
+    ).sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+  }
+
+  async updateTeamOrder(
+    companyId: string,
+    employeeId: string,
+    sessionId: string,
+    orderId: string,
+    action: { status: ServiceOrder["status"] } | { note: string },
+    eventId: string,
+    now: string,
+  ) {
+    await this.mutate((store) => {
+      const employee = assertTeamOrderAccess(store, companyId, orderId, employeeId);
+      if (!store.teamSessions.some((session) =>
+        session.companyId === companyId && session.employeeId === employeeId &&
+        session.id === sessionId && Date.parse(session.expiresAt) > Date.parse(now),
+      )) {
+        throw new AppError(401, "SESSION_INVALID", "Sessão inválida ou expirada.");
+      }
+      const order = assertTeamOrderExists(store, companyId, orderId);
+      const isStatus = "status" in action;
+      if ((isStatus && !employee.permissions.updateStatus) || (!isStatus && !employee.permissions.addNotes)) {
+        throw new AppError(403, "PERMISSION_DENIED", "Você não possui permissão para esta ação.");
+      }
+      if (isStatus && !isTeamStatusTransition(order.status, action.status)) {
+        throw new AppError(409, "INVALID_STATUS_TRANSITION", "Não é possível realizar esta alteração de status.");
+      }
+      store.teamOrderEvents.push({
+        id: eventId, companyId, orderId, actorId: employeeId,
+        actorType: "employee", actorName: employee.name,
+        kind: isStatus ? "status" : "note",
+        previousStatus: isStatus ? order.status : null,
+        newStatus: isStatus ? action.status : null,
+        note: isStatus ? null : action.note,
+        createdAt: now,
+      });
+      if (isStatus) order.status = action.status;
     });
   }
 
@@ -767,6 +977,32 @@ export class JsonIdentityRepository implements ApplicationRepository {
       );
     }
   }
+}
+
+function activeTeamEmployee(store: DataStore, companyId: string, employeeId: string) {
+  const employee = store.teamEmployees.find((item) =>
+    item.companyId === companyId && item.id === employeeId && item.status === "active",
+  );
+  if (!employee) throw new AppError(401, "SESSION_INVALID", "Sessão inválida ou expirada.");
+  return employee;
+}
+
+function assertTeamOrderExists(store: DataStore, companyId: string, orderId: string) {
+  const order = store.serviceOrders.find(
+    (item) => item.companyId === companyId && item.id === orderId,
+  );
+  if (!order) throw new AppError(404, "SERVICE_ORDER_NOT_FOUND", "Ordem de serviço não encontrada.");
+  return order;
+}
+
+function assertTeamOrderAccess(store: DataStore, companyId: string, orderId: string, employeeId: string) {
+  const employee = activeTeamEmployee(store, companyId, employeeId);
+  if (!employee.permissions.viewAllOrders && !store.teamAssignments.some((item) =>
+    item.companyId === companyId && item.orderId === orderId && item.employeeId === employeeId,
+  )) {
+    throw new AppError(404, "SERVICE_ORDER_NOT_FOUND", "Ordem de serviço não encontrada.");
+  }
+  return employee;
 }
 
 function assertCompanyExists(store: DataStore, companyId: string) {

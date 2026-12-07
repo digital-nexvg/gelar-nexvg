@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
 import {
   AppError,
@@ -27,6 +27,13 @@ import type {
 import type { CreateServiceOrderMaterial } from "../domain/operations.js";
 import { applyControlPlaneMigrations, applyTenantMigrations } from "../database/schema.js";
 import type { ApplicationRepository } from "./ApplicationRepository.js";
+import {
+  companyTeamCode,
+  isTeamStatusTransition,
+  type TeamEmployee,
+  type TeamOrderEvent,
+  type TeamSession,
+} from "../domain/team.js";
 
 type AccountRow = QueryResultRow & {
   id: string;
@@ -44,6 +51,7 @@ type CompanyRow = QueryResultRow & {
   segment: Company["segment"];
   status: string;
   database_name: string;
+  team_session_version: number;
   created_at: Date | string;
 };
 
@@ -51,6 +59,32 @@ type ClientUserRow = AccountRow & {
   company_id: string;
   must_change_password: boolean;
   last_seen_at: Date | string | null;
+};
+
+type TeamEmployeeRow = QueryResultRow & {
+  id: string;
+  name: string;
+  login: string;
+  job_title: string;
+  password_hash: string;
+  status: "active" | "blocked";
+  view_all_orders: boolean;
+  update_status: boolean;
+  add_notes: boolean;
+  created_at: Date | string;
+};
+
+type TeamEventRow = QueryResultRow & {
+  id: string;
+  order_id: string;
+  actor_id: string;
+  actor_type: TeamOrderEvent["actorType"];
+  actor_name: string;
+  kind: TeamOrderEvent["kind"];
+  previous_status: TeamOrderEvent["previousStatus"];
+  new_status: TeamOrderEvent["newStatus"];
+  note: string | null;
+  created_at: Date | string;
 };
 
 type SessionRow = QueryResultRow & {
@@ -223,8 +257,8 @@ export class PostgresRepository implements ApplicationRepository {
       await withTransaction(this.controlPool, async (client) => {
         await client.query(
           `INSERT INTO companies (
-            id, name, email, segment, status, database_name, created_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            id, name, email, segment, status, database_name, created_at, team_code
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
           [
             company.id,
             company.name,
@@ -233,6 +267,7 @@ export class PostgresRepository implements ApplicationRepository {
             company.status,
             databaseName,
             company.createdAt,
+            companyTeamCode(company.id),
           ],
         );
         await insertClientUser(client, user);
@@ -262,7 +297,7 @@ export class PostgresRepository implements ApplicationRepository {
     await this.initialize();
     const [companyResult, userResult] = await Promise.all([
       this.controlPool.query<CompanyRow>(
-        `SELECT id, name, email, segment, status, database_name, created_at
+        `SELECT id, name, email, segment, status, database_name, created_at, team_session_version
          FROM companies ORDER BY created_at DESC`,
       ),
       this.controlPool.query<ClientUserRow>(
@@ -287,7 +322,7 @@ export class PostgresRepository implements ApplicationRepository {
   async findCompanyById(id: string) {
     await this.initialize();
     const result = await this.controlPool.query<CompanyRow>(
-      `SELECT id, name, email, segment, status, database_name, created_at
+      `SELECT id, name, email, segment, status, database_name, created_at, team_session_version
        FROM companies WHERE id = $1`,
       [id],
     );
@@ -298,7 +333,9 @@ export class PostgresRepository implements ApplicationRepository {
     await this.initialize();
     await withTransaction(this.controlPool, async (client) => {
       const result = await client.query(
-        "UPDATE companies SET status = $2 WHERE id = $1",
+        `UPDATE companies SET status = $2,
+         team_session_version = team_session_version + CASE WHEN $2 = 'blocked' THEN 1 ELSE 0 END
+         WHERE id = $1`,
         [id, status],
       );
       if (result.rowCount === 0) {
@@ -810,19 +847,262 @@ export class PostgresRepository implements ApplicationRepository {
     companyId: string,
     orderId: string,
     status: ServiceOrder["status"],
+    event: TeamOrderEvent,
   ) {
     const pool = await this.tenantPool(companyId);
-    const result = await pool.query(
-      "UPDATE service_orders SET status = $2 WHERE id = $1",
-      [orderId, status],
-    );
-    if (result.rowCount === 0) {
-      throw new AppError(
-        404,
-        "SERVICE_ORDER_NOT_FOUND",
-        "Ordem de serviço não encontrada.",
+    await withTransaction(pool, async (client) => {
+      const current = await client.query<{ status: ServiceOrder["status"] }>(
+        "SELECT status FROM service_orders WHERE id=$1 FOR UPDATE",
+        [orderId],
       );
+      if (!current.rows[0]) {
+        throw new AppError(404, "SERVICE_ORDER_NOT_FOUND", "Ordem de serviço não encontrada.");
+      }
+      if (current.rows[0].status !== status) {
+        await client.query("UPDATE service_orders SET status=$2 WHERE id=$1", [orderId, status]);
+        await insertTeamEvent(client, { ...event, previousStatus: current.rows[0].status });
+      }
+    });
+  }
+
+  async findCompanyByTeamCode(code: string) {
+    await this.initialize();
+    const result = await this.controlPool.query<CompanyRow>(
+      `SELECT id, name, email, segment, status, database_name, created_at, team_session_version
+       FROM companies WHERE team_code = $1`,
+      [code],
+    );
+    return result.rows[0] ? mapCompany(result.rows[0]) : undefined;
+  }
+
+  async listTeamEmployees(companyId: string) {
+    const pool = await this.tenantPool(companyId);
+    const result = await pool.query<TeamEmployeeRow>(
+      "SELECT * FROM team_employees ORDER BY name, id",
+    );
+    return result.rows.map((row) => mapTeamEmployee(row, companyId));
+  }
+
+  async findTeamEmployee(companyId: string, employeeId: string) {
+    const pool = await this.tenantPool(companyId);
+    const result = await pool.query<TeamEmployeeRow>(
+      "SELECT * FROM team_employees WHERE id = $1",
+      [employeeId],
+    );
+    return result.rows[0] ? mapTeamEmployee(result.rows[0], companyId) : undefined;
+  }
+
+  async findTeamEmployeeByLogin(companyId: string, login: string) {
+    const pool = await this.tenantPool(companyId);
+    const result = await pool.query<TeamEmployeeRow>(
+      "SELECT * FROM team_employees WHERE lower(btrim(login)) = $1",
+      [normalize(login)],
+    );
+    return result.rows[0] ? mapTeamEmployee(result.rows[0], companyId) : undefined;
+  }
+
+  async createTeamEmployee(employee: TeamEmployee) {
+    const pool = await this.tenantPool(employee.companyId);
+    try {
+      await pool.query(
+        `INSERT INTO team_employees
+         (id, name, login, job_title, password_hash, status, view_all_orders,
+          update_status, add_notes, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [employee.id, employee.name, employee.login, employee.jobTitle,
+          employee.passwordHash, employee.status, employee.permissions.viewAllOrders,
+          employee.permissions.updateStatus, employee.permissions.addNotes, employee.createdAt],
+      );
+    } catch (error) {
+      throwIfUniqueViolation(error, "Já existe um funcionário com este identificador.");
+      throw error;
     }
+  }
+
+  async updateTeamEmployee(employee: TeamEmployee) {
+    const pool = await this.tenantPool(employee.companyId);
+    try {
+      await withTransaction(pool, async (client) => {
+        const result = await client.query(
+          `UPDATE team_employees SET name=$2, login=$3, job_title=$4, status=$5,
+           view_all_orders=$6, update_status=$7, add_notes=$8 WHERE id=$1`,
+          [employee.id, employee.name, employee.login, employee.jobTitle, employee.status,
+            employee.permissions.viewAllOrders, employee.permissions.updateStatus,
+            employee.permissions.addNotes],
+        );
+        if (!result.rowCount) throw new AppError(404, "EMPLOYEE_NOT_FOUND", "Funcionário não encontrado.");
+        if (employee.status === "blocked") {
+          await client.query("DELETE FROM team_sessions WHERE employee_id=$1", [employee.id]);
+        }
+      });
+    } catch (error) {
+      throwIfUniqueViolation(error, "Já existe um funcionário com este identificador.");
+      throw error;
+    }
+  }
+
+  async resetTeamPassword(companyId: string, employeeId: string, passwordHash: string) {
+    const pool = await this.tenantPool(companyId);
+    await withTransaction(pool, async (client) => {
+      const result = await client.query(
+        "UPDATE team_employees SET password_hash=$2 WHERE id=$1",
+        [employeeId, passwordHash],
+      );
+      if (!result.rowCount) throw new AppError(404, "EMPLOYEE_NOT_FOUND", "Funcionário não encontrado.");
+      await client.query("DELETE FROM team_sessions WHERE employee_id=$1", [employeeId]);
+    });
+  }
+
+  async createTeamSession(session: TeamSession, expectedPasswordHash: string) {
+    const pool = await this.tenantPool(session.companyId);
+    await withTransaction(pool, async (client) => {
+      const employee = await client.query(
+        `SELECT id FROM team_employees
+         WHERE id=$1 AND status='active' AND password_hash=$2 FOR UPDATE`,
+        [session.employeeId, expectedPasswordHash],
+      );
+      if (!employee.rowCount) throw new AppError(401, "SESSION_INVALID", "Sessão inválida ou expirada.");
+      await client.query("DELETE FROM team_sessions WHERE expires_at <= now()");
+      await client.query(
+        "INSERT INTO team_sessions (id, employee_id, expires_at) VALUES ($1,$2,$3)",
+        [session.id, session.employeeId, session.expiresAt],
+      );
+    });
+  }
+
+  async findTeamSession(companyId: string, sessionId: string) {
+    const pool = await this.tenantPool(companyId);
+    const result = await pool.query<{ id: string; employee_id: string; expires_at: Date | string }>(
+      "SELECT id, employee_id, expires_at FROM team_sessions WHERE id=$1",
+      [sessionId],
+    );
+    const row = result.rows[0];
+    return row ? { id: row.id, companyId, employeeId: row.employee_id, expiresAt: toTimestamp(row.expires_at) } : undefined;
+  }
+
+  async deleteTeamSession(companyId: string, sessionId: string) {
+    const pool = await this.tenantPool(companyId);
+    await pool.query("DELETE FROM team_sessions WHERE id=$1", [sessionId]);
+  }
+
+  async listTeamOrderAssignments(companyId: string, orderId: string) {
+    const pool = await this.tenantPool(companyId);
+    const order = await pool.query("SELECT id FROM service_orders WHERE id=$1", [orderId]);
+    if (!order.rowCount) throw new AppError(404, "SERVICE_ORDER_NOT_FOUND", "Ordem de serviço não encontrada.");
+    const result = await pool.query<{ employee_id: string }>(
+      "SELECT employee_id FROM team_order_assignments WHERE order_id=$1 ORDER BY employee_id",
+      [orderId],
+    );
+    return result.rows.map((row) => row.employee_id);
+  }
+
+  async setTeamOrderAssignments(
+    companyId: string, orderId: string, employeeIds: string[], event: TeamOrderEvent,
+  ) {
+    const pool = await this.tenantPool(companyId);
+    await withTransaction(pool, async (client) => {
+      const order = await client.query("SELECT id FROM service_orders WHERE id=$1 FOR UPDATE", [orderId]);
+      if (!order.rowCount) throw new AppError(404, "SERVICE_ORDER_NOT_FOUND", "Ordem de serviço não encontrada.");
+      const employees = await client.query(
+        "SELECT id FROM team_employees WHERE id = ANY($1::uuid[]) AND status='active' FOR SHARE",
+        [employeeIds],
+      );
+      if (employees.rowCount !== employeeIds.length) {
+        throw new AppError(400, "EMPLOYEE_INVALID", "Selecione funcionários ativos da empresa.");
+      }
+      await client.query("DELETE FROM team_order_assignments WHERE order_id=$1", [orderId]);
+      for (const employeeId of employeeIds) {
+        await client.query(
+          "INSERT INTO team_order_assignments (order_id, employee_id) VALUES ($1,$2)",
+          [orderId, employeeId],
+        );
+      }
+      await insertTeamEvent(client, event);
+    });
+  }
+
+  async listTeamOrders(companyId: string, employeeId: string) {
+    const pool = await this.tenantPool(companyId);
+    const result = await pool.query<ServiceOrderRow>(
+      `SELECT o.* FROM service_orders o JOIN team_employees e ON e.id=$1 AND e.status='active'
+       WHERE e.view_all_orders OR EXISTS (
+         SELECT 1 FROM team_order_assignments a WHERE a.order_id=o.id AND a.employee_id=e.id
+       ) ORDER BY o.created_at DESC`,
+      [employeeId],
+    );
+    return result.rows.map((row) => mapServiceOrder(row, companyId));
+  }
+
+  async listTeamOrderEvents(companyId: string, orderId: string, employeeId?: string) {
+    const pool = await this.tenantPool(companyId);
+    const order = await pool.query(
+      `SELECT o.id FROM service_orders o WHERE o.id=$1 AND
+       ($2::uuid IS NULL OR EXISTS (
+         SELECT 1 FROM team_employees e WHERE e.id=$2 AND e.status='active'
+         AND (e.view_all_orders OR EXISTS (
+           SELECT 1 FROM team_order_assignments a WHERE a.order_id=o.id AND a.employee_id=e.id
+         ))
+       ))`,
+      [orderId, employeeId ?? null],
+    );
+    if (!order.rowCount) throw new AppError(404, "SERVICE_ORDER_NOT_FOUND", "Ordem de serviço não encontrada.");
+    const result = await pool.query<TeamEventRow>(
+      "SELECT * FROM team_order_events WHERE order_id=$1 ORDER BY created_at, id",
+      [orderId],
+    );
+    return result.rows.map((row) => mapTeamEvent(row, companyId));
+  }
+
+  async updateTeamOrder(
+    companyId: string,
+    employeeId: string,
+    sessionId: string,
+    orderId: string,
+    action: { status: ServiceOrder["status"] } | { note: string },
+    eventId: string,
+    now: string,
+  ) {
+    const pool = await this.tenantPool(companyId);
+    await withTransaction(pool, async (client) => {
+      const result = await client.query<ServiceOrderRow>(
+        "SELECT * FROM service_orders WHERE id=$1 FOR UPDATE",
+        [orderId],
+      );
+      if (!result.rows[0]) throw new AppError(404, "SERVICE_ORDER_NOT_FOUND", "Ordem de serviço não encontrada.");
+      const employeeResult = await client.query<TeamEmployeeRow>(
+        "SELECT * FROM team_employees WHERE id=$1 AND status='active' FOR UPDATE", [employeeId],
+      );
+      if (!employeeResult.rows[0]) throw new AppError(401, "SESSION_INVALID", "Sessão inválida ou expirada.");
+      const employee = mapTeamEmployee(employeeResult.rows[0], companyId);
+      const session = await client.query(
+        "SELECT 1 FROM team_sessions WHERE id=$1 AND employee_id=$2 AND expires_at > $3",
+        [sessionId, employeeId, now],
+      );
+      if (!session.rowCount) throw new AppError(401, "SESSION_INVALID", "Sessão inválida ou expirada.");
+      if (!employee.permissions.viewAllOrders) {
+        const assignment = await client.query(
+          "SELECT 1 FROM team_order_assignments WHERE order_id=$1 AND employee_id=$2",
+          [orderId, employeeId],
+        );
+        if (!assignment.rowCount) throw new AppError(404, "SERVICE_ORDER_NOT_FOUND", "Ordem de serviço não encontrada.");
+      }
+      const order = mapServiceOrder(result.rows[0], companyId);
+      const isStatus = "status" in action;
+      if ((isStatus && !employee.permissions.updateStatus) || (!isStatus && !employee.permissions.addNotes)) {
+        throw new AppError(403, "PERMISSION_DENIED", "Você não possui permissão para esta ação.");
+      }
+      if (isStatus && !isTeamStatusTransition(order.status, action.status)) {
+        throw new AppError(409, "INVALID_STATUS_TRANSITION", "Não é possível realizar esta alteração de status.");
+      }
+      if (isStatus) await client.query("UPDATE service_orders SET status=$2 WHERE id=$1", [orderId, action.status]);
+      await insertTeamEvent(client, {
+        id: eventId, companyId, orderId, actorId: employeeId, actorType: "employee",
+        actorName: employee.name, kind: isStatus ? "status" : "note",
+        previousStatus: isStatus ? order.status : null,
+        newStatus: isStatus ? action.status : null,
+        note: isStatus ? null : action.note, createdAt: now,
+      });
+    });
   }
 
   async listAppointments(companyId: string) {
@@ -944,8 +1224,8 @@ export class PostgresRepository implements ApplicationRepository {
       for (const company of store.companies) {
         const result = await client.query(
           `INSERT INTO companies (
-            id, name, email, segment, status, database_name, created_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+            id, name, email, segment, status, database_name, created_at, team_code
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
            ON CONFLICT (id) DO UPDATE
            SET database_name = EXCLUDED.database_name,
                segment = EXCLUDED.segment
@@ -959,6 +1239,7 @@ export class PostgresRepository implements ApplicationRepository {
             company.status,
             tenantDatabaseName(company.id),
             company.createdAt,
+            companyTeamCode(company.id),
           ],
         );
         if (result.rowCount === 0) {
@@ -1083,6 +1364,45 @@ export class PostgresRepository implements ApplicationRepository {
           (record) => record.companyId === company.id,
         )) {
           await insertCustomerServiceHistory(client, history);
+        }
+        const teamData = {
+          employees: store.teamEmployees.filter((item) => item.companyId === company.id),
+          assignments: store.teamAssignments.filter((item) => item.companyId === company.id),
+          events: store.teamOrderEvents.filter((item) => item.companyId === company.id),
+        };
+        if (teamData.employees.length || teamData.assignments.length || teamData.events.length) {
+          const fingerprint = createHash("sha256").update(JSON.stringify(teamData)).digest("hex");
+          const marker = `team_json_import_${fingerprint}`;
+          const previous = await client.query<{ version: string }>(
+            "SELECT version FROM schema_migrations WHERE version LIKE 'team\\_json\\_import\\_%' ESCAPE '\\'",
+          );
+          if (previous.rows[0] && previous.rows[0].version !== marker) {
+            throw new ConflictError("Os dados da equipe no JSON mudaram após a migração. Não é seguro importá-los novamente.");
+          }
+          if (!previous.rows[0]) {
+            for (const employee of teamData.employees) {
+              await client.query(
+                `INSERT INTO team_employees
+                 (id, name, login, job_title, password_hash, status, view_all_orders,
+                  update_status, add_notes, created_at)
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (id) DO NOTHING`,
+                [employee.id, employee.name, employee.login, employee.jobTitle, employee.passwordHash,
+                  employee.status, employee.permissions.viewAllOrders, employee.permissions.updateStatus,
+                  employee.permissions.addNotes, employee.createdAt],
+              );
+            }
+            for (const assignment of teamData.assignments) {
+              await client.query(
+                `INSERT INTO team_order_assignments (order_id, employee_id) VALUES ($1,$2)
+                 ON CONFLICT DO NOTHING`,
+                [assignment.orderId, assignment.employeeId],
+              );
+            }
+            for (const event of teamData.events) {
+              await insertTeamEvent(client, event, true);
+            }
+            await client.query("INSERT INTO schema_migrations (version) VALUES ($1)", [marker]);
+          }
         }
       });
     }
@@ -1291,8 +1611,55 @@ function mapCompany(row: CompanyRow): Company {
     email: row.email,
     segment: row.segment,
     status: row.status as AccountStatus,
+    teamSessionVersion: row.team_session_version,
     createdAt: toTimestamp(row.created_at),
   };
+}
+
+function mapTeamEmployee(row: TeamEmployeeRow, companyId: string): TeamEmployee {
+  return {
+    id: row.id,
+    companyId,
+    name: row.name,
+    login: row.login,
+    jobTitle: row.job_title,
+    passwordHash: row.password_hash,
+    status: row.status,
+    permissions: {
+      viewAllOrders: row.view_all_orders,
+      updateStatus: row.update_status,
+      addNotes: row.add_notes,
+    },
+    createdAt: toTimestamp(row.created_at),
+  };
+}
+
+function mapTeamEvent(row: TeamEventRow, companyId: string): TeamOrderEvent {
+  return {
+    id: row.id,
+    companyId,
+    orderId: row.order_id,
+    actorId: row.actor_id,
+    actorType: row.actor_type,
+    actorName: row.actor_name,
+    kind: row.kind,
+    previousStatus: row.previous_status,
+    newStatus: row.new_status,
+    note: row.note,
+    createdAt: toTimestamp(row.created_at),
+  };
+}
+
+async function insertTeamEvent(client: PoolClient, event: TeamOrderEvent, ignoreConflict = false) {
+  await client.query(
+    `INSERT INTO team_order_events
+     (id, order_id, actor_id, actor_type, actor_name, kind,
+      previous_status, new_status, note, created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+     ${ignoreConflict ? "ON CONFLICT (id) DO NOTHING" : ""}`,
+    [event.id, event.orderId, event.actorId, event.actorType, event.actorName,
+      event.kind, event.previousStatus, event.newStatus, event.note, event.createdAt],
+  );
 }
 
 function mapClientUser(row: ClientUserRow): CompanyUser {

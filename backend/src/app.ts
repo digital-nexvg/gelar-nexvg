@@ -14,6 +14,8 @@ import { createAdminAuthRouter, createClientAuthRouter } from "./routes/authRout
 import { createAdminCompanyRouter } from "./routes/adminCompanyRoutes.js";
 import { createClientPortalRouter } from "./routes/clientPortalRoutes.js";
 import { AppError } from "./domain/errors.js";
+import { TeamService } from "./services/TeamService.js";
+import { createTeamPortalRouter } from "./routes/teamRoutes.js";
 
 export function createApp(
   repository: ApplicationRepository = createRepository(),
@@ -28,6 +30,7 @@ export function createApp(
   const authService = new AuthService(repository, passwordResetEmailSender);
   const companyService = new AdminCompanyService(repository);
   const operationalService = new OperationalService(repository);
+  const teamService = new TeamService(repository);
 
   app.disable("x-powered-by");
   app.use(helmet());
@@ -39,13 +42,14 @@ export function createApp(
   });
   app.use("/api/v1/admin/auth", createAdminAuthRouter(authService));
   app.use("/api/v1/client/auth", createClientAuthRouter(authService));
+  app.use("/api/v1/team", createTeamPortalRouter(teamService, repository));
   app.use(
     "/api/v1/admin/companies",
     createAdminCompanyRouter(authService, companyService),
   );
   app.use(
     "/api/v1/client",
-    createClientPortalRouter(authService, operationalService),
+    createClientPortalRouter(authService, operationalService, teamService, repository),
   );
   app.use((_request, _response, next) => {
     next(new AppError(404, "NOT_FOUND", "Rota não encontrada."));

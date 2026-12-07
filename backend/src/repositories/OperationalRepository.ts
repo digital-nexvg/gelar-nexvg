@@ -9,6 +9,7 @@ import type {
   ServiceOrder,
 } from "../domain/operations.js";
 import type { CreateServiceOrderMaterial } from "../domain/operations.js";
+import type { TeamOrderEvent } from "../domain/team.js";
 
 export interface OperationalRepository {
   listCustomers(companyId: string): Promise<Customer[]>;
@@ -50,6 +51,7 @@ export interface OperationalRepository {
     companyId: string,
     orderId: string,
     status: ServiceOrder["status"],
+    event: TeamOrderEvent,
   ): Promise<void>;
 
   listAppointments(companyId: string): Promise<Appointment[]>;

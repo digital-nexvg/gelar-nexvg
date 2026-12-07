@@ -75,6 +75,12 @@ As rotas empresariais usam a empresa vinculada à sessão validada no backend. O
 
 No financeiro, o filtro de mês consulta os lançamentos pelo vencimento, incluindo os pendentes, e mostra receitas, despesas, saldo projetado, custos de materiais e lucro líquido. O histórico é calculado a partir dos dados armazenados e reflete alterações posteriores; não é um fechamento mensal imutável.
 
+Para empresas de climatização e refrigeração, o módulo **Equipe** permite cadastrar funcionários, definir suas permissões e consultar o código da empresa. No detalhe de uma ordem de serviço, o administrador empresarial atribui funcionários e acompanha o histórico. Funcionários acessam `/equipe/login` com o código, usuário e senha cadastrados; por padrão, veem apenas ordens atribuídas. As permissões de visualizar todas as ordens, alterar status e registrar observações são individuais. O bloqueio e a redefinição de senha encerram as sessões do funcionário; não há troca obrigatória da senha inicial.
+
+No PostgreSQL, funcionários, sessões, atribuições e histórico ficam no banco da empresa; a resolução do código usa o registro central, sem provisionar novos bancos. No armazenamento JSON de desenvolvimento, os mesmos registros são isolados logicamente por empresa. Os horários de início e conclusão podem ser consultados nos eventos de mudança de status. Fotografias, assinatura do cliente, formulários técnicos e subdomínios ainda não estão implementados.
+
+Na migração do JSON para PostgreSQL, funcionários, atribuições e histórico são preservados; sessões da equipe não são migradas e os funcionários precisam entrar novamente. A importação da equipe não restaura atribuições já modificadas no PostgreSQL em execuções repetidas; se os dados da equipe no JSON mudarem após a importação, a migração informa conflito.
+
 Agendamentos aceitam recorrência a cada 15 ou 30 dias, ou 3 ou 6 meses. A regra não tem data final; a API expande as ocorrências numa janela móvel dos próximos 2 meses e oculta da agenda as datas passadas ou além da janela, sem apagar os registros nem armazenar infinitas ocorrências.
 
 Endpoints operacionais do portal empresarial:

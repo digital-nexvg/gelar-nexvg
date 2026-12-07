@@ -19,6 +19,8 @@ import {
   ResetPasswordPage,
 } from "../pages/PasswordResetPages";
 import { SessionGuard } from "../components/SessionGuard";
+import { TeamManagementPage } from "../pages/company/TeamManagementPage";
+import { TeamLoginPage, TeamPortalPage } from "../pages/TeamPortalPages";
 import { APP_ROUTES, REGISTRATION_OPTIONS } from "../types/navigation";
 
 export function AppRouter() {
@@ -34,6 +36,10 @@ export function AppRouter() {
         <Route path="/reset-password" element={<AccessLayout />}>
           <Route index element={<ResetPasswordPage />} />
         </Route>
+        <Route path="/equipe/login" element={<AccessLayout />}>
+          <Route index element={<TeamLoginPage />} />
+        </Route>
+        <Route path="/equipe" element={<TeamPortalPage />} />
         <Route path={APP_ROUTES.adminLogin} element={<AccessLayout />}>
           <Route index element={<AdminLoginPage />} />
         </Route>
@@ -84,6 +90,7 @@ export function AppRouter() {
             <Route path="service-orders" element={<ServiceOrdersPage />} />
             <Route path="schedule" element={<SchedulePage />} />
             <Route path="inventory" element={<InventoryPage />} />
+            <Route path="team" element={<TeamManagementPage />} />
             <Route
               path="*"
               element={<Navigate to={APP_ROUTES.company} replace />}

@@ -150,6 +150,17 @@ export function CompanyLayout() {
                 </span>
               </NavLink>
             ))}
+            {sessionUser.company.segment === "climatization" ? (
+              <NavLink
+                className={({ isActive }) =>
+                  `company-nav__link${isActive ? " is-active" : ""}`
+                }
+                to={COMPANY_ROUTES.team}
+              >
+                <ModuleIcon name="clients" />
+                <span>Equipe</span>
+              </NavLink>
+            ) : null}
           </nav>
           <div className="company-sidebar__note">
             <span className="company-sidebar__status-dot" />

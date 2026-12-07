@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import request from "supertest";
+import { createApp } from "../src/app.js";
+import { hashPassword } from "../src/auth/passwords.js";
+import { newDataStore } from "../src/domain/models.js";
 import { PostgresRepository } from "../src/repositories/PostgresRepository.js";
+import { companyTeamCode } from "../src/domain/team.js";
 
 const databaseUrl = process.env.NEXVG_POSTGRES_TEST_URL;
 const provisioningUrl = process.env.NEXVG_POSTGRES_TEST_PROVISIONER_URL;
@@ -11,6 +16,8 @@ const postgresDescribe =
 postgresDescribe("PostgreSQL tenant isolation", () => {
   const companyIds = [randomUUID(), randomUUID()];
   const deletionCompanyId = randomUUID();
+  const migrationCompanyId = randomUUID();
+  const teamCompanyIds = [randomUUID(), randomUUID()];
   const suffix = randomUUID();
   let repository: PostgresRepository;
   let controlPool: Pool;
@@ -32,7 +39,7 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       return;
     }
 
-    for (const companyId of [...companyIds, deletionCompanyId]) {
+    for (const companyId of [...companyIds, deletionCompanyId, migrationCompanyId, ...teamCompanyIds]) {
       await controlPool.query(
         "DELETE FROM auth_sessions WHERE company_id = $1",
         [companyId],
@@ -186,6 +193,68 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
     expect(databases.rows[0]?.database_name).not.toBe(
       databases.rows[1]?.database_name,
     );
+
+    const climateCompany = companies[1]!;
+    const employeeId = randomUUID();
+    const employee = {
+      id: employeeId,
+      companyId: climateCompany.id,
+      name: "Técnico de teste",
+      login: "tecnico",
+      jobTitle: "Técnico",
+      passwordHash: "team-hash",
+      status: "active" as const,
+      permissions: { viewAllOrders: false, updateStatus: true, addNotes: true },
+      createdAt: now,
+    };
+    expect((await repository.findCompanyByTeamCode(companyTeamCode(climateCompany.id)))?.id)
+      .toBe(climateCompany.id);
+    await repository.createTeamEmployee(employee);
+    expect(await repository.findTeamEmployeeByLogin(climateCompany.id, "TECNICO"))
+      .toMatchObject({ id: employeeId });
+    expect(await repository.findTeamEmployee(companies[0]!.id, employeeId)).toBeUndefined();
+    const climateCustomer = { ...firstCustomer, id: randomUUID(), companyId: climateCompany.id };
+    await repository.createCustomer(climateCustomer);
+    const climateOrder = await repository.createServiceOrder({
+      id: randomUUID(), companyId: climateCompany.id, customerId: climateCustomer.id,
+      phone: "11999990000", serviceType: "repair", equipment: "Ar condicionado",
+      address: "Rua Central, 100", date: now.slice(0, 10), priority: "normal",
+      problem: "Teste da ordem", status: "open", createdAt: now,
+    });
+    const assignmentEvent = {
+      id: randomUUID(), companyId: climateCompany.id, orderId: climateOrder.id,
+      actorId: randomUUID(), actorType: "client" as const, actorName: "gestor",
+      kind: "assignment" as const, previousStatus: null, newStatus: null,
+      note: "Atribuição de teste", createdAt: now,
+    };
+    await repository.setTeamOrderAssignments(
+      climateCompany.id, climateOrder.id, [employeeId], assignmentEvent,
+    );
+    expect(await repository.listTeamOrderAssignments(climateCompany.id, climateOrder.id))
+      .toEqual([employeeId]);
+    expect(await repository.listTeamOrders(climateCompany.id, employeeId))
+      .toMatchObject([{ id: climateOrder.id }]);
+    const sessionId = randomUUID();
+    await repository.createTeamSession({
+      id: sessionId, companyId: climateCompany.id, employeeId,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    }, employee.passwordHash);
+    await repository.updateTeamOrder(
+      climateCompany.id, employeeId, sessionId, climateOrder.id,
+      { status: "in_progress" }, randomUUID(), new Date().toISOString(),
+    );
+    expect((await repository.findServiceOrder(climateCompany.id, climateOrder.id))?.status)
+      .toBe("in_progress");
+    expect(await repository.listTeamOrderEvents(climateCompany.id, climateOrder.id, employeeId))
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ kind: "status", actorId: employeeId, newStatus: "in_progress" }),
+      ]));
+    await repository.resetTeamPassword(climateCompany.id, employeeId, "new-team-hash");
+    expect(await repository.findTeamSession(climateCompany.id, sessionId)).toBeUndefined();
+    await expect(repository.updateTeamOrder(
+      climateCompany.id, employeeId, sessionId, climateOrder.id,
+      { status: "completed" }, randomUUID(), new Date().toISOString(),
+    )).rejects.toMatchObject({ statusCode: 401 });
   });
 
   it("deletes the tenant database and associated control-plane records", async () => {
@@ -248,4 +317,122 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
     expect(sessionResult.rowCount).toBe(0);
     expect(databaseResult.rowCount).toBe(0);
   });
+
+  it("preserves team data when migrating JSON without restoring removed assignments", async () => {
+    const now = new Date().toISOString();
+    const store = newDataStore();
+    const employeeId = randomUUID();
+    const orderId = randomUUID();
+    const customerId = randomUUID();
+    const sessionId = randomUUID();
+    store.companies.push({
+      id: migrationCompanyId, name: "Empresa importada", email: `import-${suffix}@example.test`,
+      segment: "climatization", status: "active", createdAt: now,
+    });
+    store.customers.push({
+      id: customerId, companyId: migrationCompanyId, name: "Cliente importado",
+      email: "", phone: "", document: "", address: "", number: "", neighborhood: "",
+      city: "", vehiclePlate: "", vehicleMake: "", vehicleModel: "", vehicleYear: "",
+      vehicleColor: "", notes: "", createdAt: now,
+    });
+    store.serviceOrders.push({
+      id: orderId, companyId: migrationCompanyId, customerId, number: "OS-0001",
+      phone: "11999999999", serviceType: "repair", equipment: "Ar condicionado",
+      address: "Rua teste", date: now.slice(0, 10), priority: "normal",
+      problem: "Teste da ordem", status: "open", createdAt: now,
+    });
+    store.teamEmployees.push({
+      id: employeeId, companyId: migrationCompanyId, name: "Funcionário importado",
+      login: "tecnico", jobTitle: "Técnico", passwordHash: "hash-test",
+      status: "active", permissions: { viewAllOrders: false, updateStatus: true, addNotes: true },
+      createdAt: now,
+    });
+    store.teamSessions.push({
+      id: sessionId, companyId: migrationCompanyId, employeeId,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    store.teamAssignments.push({ companyId: migrationCompanyId, orderId, employeeId });
+    store.teamOrderEvents.push({
+      id: randomUUID(), companyId: migrationCompanyId, orderId, actorId: employeeId,
+      actorType: "employee", actorName: "Funcionário importado", kind: "note",
+      previousStatus: null, newStatus: null, note: "Observação importada", createdAt: now,
+    });
+
+    await repository.importDataStore(store);
+    expect(await repository.listTeamEmployees(migrationCompanyId)).toMatchObject([{ id: employeeId }]);
+    expect(await repository.listTeamOrderAssignments(migrationCompanyId, orderId)).toEqual([employeeId]);
+    expect(await repository.listTeamOrderEvents(migrationCompanyId, orderId)).toMatchObject([
+      { note: "Observação importada" },
+    ]);
+    expect(await repository.findTeamSession(migrationCompanyId, sessionId)).toBeUndefined();
+    await repository.setTeamOrderAssignments(migrationCompanyId, orderId, [], {
+      id: randomUUID(), companyId: migrationCompanyId, orderId, actorId: randomUUID(),
+      actorType: "client", actorName: "Gestor", kind: "assignment", previousStatus: null,
+      newStatus: null, note: "Atribuições removidas.", createdAt: new Date().toISOString(),
+    });
+    await repository.importDataStore(store);
+    expect(await repository.listTeamOrderAssignments(migrationCompanyId, orderId)).toEqual([]);
+    store.teamEmployees[0]!.name = "Nome alterado no JSON";
+    await expect(repository.importDataStore(store)).rejects.toMatchObject({ statusCode: 409 });
+  }, 30_000);
+
+  it("enforces team authorization through HTTP against tenant databases", async () => {
+    const app = createApp(repository);
+    const now = new Date().toISOString();
+    const password = "Equipe-Teste-123";
+    const passwordHash = await hashPassword(password);
+    const managers = teamCompanyIds.map(() => request.agent(app));
+    for (const [index, companyId] of teamCompanyIds.entries()) {
+      await repository.createCompanyWithOwner({
+        id: companyId, name: `Empresa equipe ${index}`, email: `team-${index}-${suffix}@example.test`,
+        segment: "climatization", status: "active", createdAt: now,
+      }, {
+        id: randomUUID(), companyId, login: `team-manager-${index}-${suffix}`,
+        email: `manager-${index}-${suffix}@example.test`, passwordHash,
+        status: "active", mustChangePassword: false, lastSeenAt: null, createdAt: now,
+      });
+      await managers[index]!.post("/api/v1/client/auth/login")
+        .send({ login: `team-manager-${index}-${suffix}`, password }).expect(200);
+    }
+
+    const manager = managers[0]!;
+    const otherManager = managers[1]!;
+    const { body: team } = await manager.get("/api/v1/client/team").expect(200);
+    const permissions = { viewAllOrders: false, updateStatus: true, addNotes: true };
+    const { body: created } = await manager.post("/api/v1/client/team").send({
+      name: "Técnico de campo", login: "tecnico", jobTitle: "Técnico", password, permissions,
+    }).expect(201);
+    const employeeId = created.employee.id;
+    const { body: customer } = await manager.post("/api/v1/client/customers")
+      .send({ name: "Cliente de teste" }).expect(201);
+    const { body: createdOrder } = await manager.post("/api/v1/client/service-orders").send({
+      customerId: customer.customer.id, phone: "11999999999", serviceType: "repair",
+      equipment: "Ar condicionado", address: "Rua teste", date: now.slice(0, 10),
+      priority: "normal", problem: "Equipamento não liga",
+    }).expect(201);
+    const orderId = createdOrder.order.id;
+    await manager.put(`/api/v1/client/team/orders/${orderId}/assignments`)
+      .send({ employeeIds: [employeeId] }).expect(204);
+    await otherManager.put(`/api/v1/client/team/orders/${orderId}/assignments`)
+      .send({ employeeIds: [employeeId] }).expect(404);
+    const employee = request.agent(app);
+    await employee.post("/api/v1/team/auth/login")
+      .send({ companyCode: team.companyCode, login: "tecnico", password }).expect(200);
+    expect((await employee.get("/api/v1/team/orders").expect(200)).body.orders)
+      .toMatchObject([{ id: orderId }]);
+    await employee.get("/api/v1/client/financial-entries").expect(401);
+    await employee.patch(`/api/v1/team/orders/${orderId}/status`)
+      .send({ status: "in_progress" }).expect(204);
+    await employee.post(`/api/v1/team/orders/${orderId}/notes`)
+      .send({ note: "Teste em PostgreSQL" }).expect(204);
+    expect((await manager.get(`/api/v1/client/team/orders/${orderId}/events`).expect(200)).body.events)
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ kind: "status", actorId: employeeId, newStatus: "in_progress" }),
+        expect.objectContaining({ kind: "note", actorId: employeeId, note: "Teste em PostgreSQL" }),
+      ]));
+    await repository.updateCompanyStatus(teamCompanyIds[0]!, "blocked");
+    await employee.get("/api/v1/team/orders").expect(401);
+    await repository.updateCompanyStatus(teamCompanyIds[0]!, "active");
+    await employee.get("/api/v1/team/orders").expect(401);
+  }, 30_000);
 });

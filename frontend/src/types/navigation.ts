@@ -15,6 +15,7 @@ export const COMPANY_ROUTES = {
   serviceOrders: `${APP_ROUTES.company}/service-orders`,
   schedule: `${APP_ROUTES.company}/schedule`,
   inventory: `${APP_ROUTES.company}/inventory`,
+  team: `${APP_ROUTES.company}/team`,
   customerRegistration: `${APP_ROUTES.company}/cadastros/clientes`,
   financeRegistration: `${APP_ROUTES.company}/cadastros/financeiro`,
   serviceOrderRegistration: `${APP_ROUTES.company}/cadastros/ordem-de-servico`,

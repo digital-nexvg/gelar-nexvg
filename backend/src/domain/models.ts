@@ -9,6 +9,12 @@ import {
   serviceOrderSchema,
   serviceOrderMaterialSchema,
 } from "./operations.js";
+import {
+  teamAssignmentSchema,
+  teamEmployeeSchema,
+  teamOrderEventSchema,
+  teamSessionSchema,
+} from "./team.js";
 
 export const accountStatusSchema = z.enum(["active", "blocked"]);
 export const companySegmentSchema = z.enum([
@@ -32,6 +38,7 @@ export const companySchema = z.object({
   email: z.string().email(),
   segment: companySegmentSchema.default("climatization"),
   status: accountStatusSchema,
+  teamSessionVersion: z.number().int().nonnegative().optional(),
   createdAt: z.string().datetime(),
 });
 
@@ -73,6 +80,10 @@ export const dataStoreSchema = z
     users: z.array(companyUserSchema),
     sessions: z.array(authSessionSchema),
     passwordResetTokens: z.array(passwordResetTokenSchema).default([]),
+    teamEmployees: z.array(teamEmployeeSchema).default([]),
+    teamSessions: z.array(teamSessionSchema).default([]),
+    teamAssignments: z.array(teamAssignmentSchema).default([]),
+    teamOrderEvents: z.array(teamOrderEventSchema).default([]),
     customers: z.array(customerSchema).default([]),
     financialEntries: z.array(financialEntrySchema).default([]),
     serviceOrders: z.array(serviceOrderSchema).default([]),
@@ -109,6 +120,10 @@ export function newDataStore(): DataStore {
     users: [],
     sessions: [],
     passwordResetTokens: [],
+    teamEmployees: [],
+    teamSessions: [],
+    teamAssignments: [],
+    teamOrderEvents: [],
     customers: [],
     financialEntries: [],
     serviceOrders: [],
