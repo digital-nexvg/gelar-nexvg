@@ -68,7 +68,7 @@ export function ChangePasswordPage() {
               <input
                 autoComplete="new-password"
                 id="new-password"
-                minLength={12}
+                minLength={8}
                 maxLength={72}
                 onChange={(event) => setNewPassword(event.target.value)}
                 required
@@ -81,7 +81,7 @@ export function ChangePasswordPage() {
               <input
                 autoComplete="new-password"
                 id="confirm-password"
-                minLength={12}
+                minLength={8}
                 maxLength={72}
                 onChange={(event) => setConfirmation(event.target.value)}
                 required
@@ -95,7 +95,7 @@ export function ChangePasswordPage() {
               </p>
             ) : null}
             <p className="password-change-page__hint">
-              Use entre 12 e 72 caracteres. A senha será armazenada como hash
+              Use entre 8 e 72 caracteres. A senha será armazenada como hash
               no backend.
             </p>
             <Button className="login-form__submit" disabled={submitting} type="submit">

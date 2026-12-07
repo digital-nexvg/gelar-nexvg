@@ -247,6 +247,52 @@ describe("authentication and company access", () => {
     expect(created.body.initialUser.mustChangePassword).toBe(true);
   });
 
+  it("accepts passwords with eight characters and rejects shorter ones", async () => {
+    await adminAgent
+      .post("/api/v1/admin/auth/login")
+      .send({ login: "nexvg-admin", password: initialAdminPassword })
+      .expect(200);
+    await adminAgent
+      .post("/api/v1/admin/companies")
+      .send({
+        companyName: "Senha Curta",
+        email: "contato@senhacurta.test",
+        login: "senha-curta",
+        temporaryPassword: "Abc1234",
+      })
+      .expect(400);
+
+    await adminAgent
+      .post("/api/v1/admin/companies")
+      .send({
+        companyName: "Senha Mínima",
+        email: "contato@senhaminima.test",
+        login: "senha-minima",
+        temporaryPassword: "Abc12345",
+      })
+      .expect(201);
+
+    const clientAgent = request.agent(app);
+    await clientAgent
+      .post("/api/v1/client/auth/login")
+      .send({ login: "senha-minima", password: "Abc12345" })
+      .expect(200);
+    await clientAgent
+      .post("/api/v1/client/auth/change-password")
+      .send({
+        currentPassword: "Abc12345",
+        newPassword: "Abc1234",
+      })
+      .expect(400);
+    await clientAgent
+      .post("/api/v1/client/auth/change-password")
+      .send({
+        currentPassword: "Abc12345",
+        newPassword: "Def45678",
+      })
+      .expect(200);
+  });
+
   it("uses the automotive segment and persists vehicle details on customers", async () => {
     await adminAgent
       .post("/api/v1/admin/auth/login")

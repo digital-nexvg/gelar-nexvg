@@ -144,7 +144,7 @@ export function ResetPasswordPage() {
                 autoComplete="new-password"
                 id="new-password"
                 maxLength={72}
-                minLength={12}
+                minLength={8}
                 onChange={(event) => setNewPassword(event.target.value)}
                 required
                 type="password"
@@ -157,7 +157,7 @@ export function ResetPasswordPage() {
                 autoComplete="new-password"
                 id="confirm-password"
                 maxLength={72}
-                minLength={12}
+                minLength={8}
                 onChange={(event) => setConfirmation(event.target.value)}
                 required
                 type="password"
@@ -173,7 +173,7 @@ export function ResetPasswordPage() {
               </p>
             ) : null}
             <p className="password-reset-page__hint">
-              Use entre 12 e 72 caracteres.
+              Use entre 8 e 72 caracteres.
             </p>
             <Button
               className="login-form__submit"

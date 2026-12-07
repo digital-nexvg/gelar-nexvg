@@ -497,7 +497,7 @@ export function AdminHomePage() {
               <span>Senha provisória</span>
               <input
                 autoComplete="new-password"
-                minLength={12}
+                minLength={8}
                 maxLength={72}
                 onChange={(event) =>
                   updateFormValue("password", event.target.value)
@@ -513,7 +513,7 @@ export function AdminHomePage() {
               </p>
             ) : null}
             <p className="admin-client-form__hint">
-              Use entre 12 e 72 caracteres. A senha será mostrada uma vez
+              Use entre 8 e 72 caracteres. A senha será mostrada uma vez
               após o cadastro; o backend armazenará apenas o hash.
             </p>
             <div className="admin-client-form__actions">

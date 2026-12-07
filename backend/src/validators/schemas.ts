@@ -5,7 +5,7 @@ const loginSchema = z.string().trim().min(3).max(80);
 const emailSchema = z.string().trim().email().max(254).transform((value) => value.toLowerCase());
 export const passwordSchema = z
   .string()
-  .min(12)
+  .min(8)
   .max(72)
   .refine((value) => Buffer.byteLength(value, "utf8") <= 72, {
     message: "A senha não pode exceder 72 bytes.",
