@@ -78,7 +78,7 @@
   padding: clamp(1.2rem, 4vw, 1.75rem);
   border: 1px solid rgb(194 239 242 / 24%);
   border-radius: 1rem;
-  background: rgb(5 23 34 / 84%);
+  background: rgb(5 23 34 / 55%);
   box-shadow: 0 1.25rem 3rem rgb(0 0 0 / 30%);
 }
 
@@ -96,8 +96,8 @@
   padding: 0.6rem 0.75rem;
   border: 1px solid rgb(205 234 238 / 55%);
   border-radius: 0.5rem;
-  color: #142e3a;
-  background: #fff;
+  color: #fff;
+  background: rgb(2 18 27 / 45%);
   font: inherit;
   font-size: 1rem;
 }
