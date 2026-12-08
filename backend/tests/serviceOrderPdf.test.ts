@@ -3,6 +3,15 @@ import { describe, expect, it } from "vitest";
 import { createServiceOrderPdf } from "../../frontend/src/services/serviceOrderPdf.js";
 import type { ServiceOrderReport } from "../../frontend/src/services/operationsApi.js";
 
+function pageContents(output: string) {
+  return [...output.matchAll(/<<\s*\/Length (\d+)\s*\/Filter \/FlateDecode\s*>>\s*stream\r?\n/g)]
+    .map((match) => {
+      const start = match.index! + match[0].length;
+      const data = output.slice(start, start + Number(match[1]));
+      return inflateSync(Buffer.from(data, "latin1")).toString("latin1");
+    });
+}
+
 describe("service order PDF", () => {
   it("includes recorded data, signatures and photos across numbered pages", () => {
     const report: ServiceOrderReport = {
@@ -10,7 +19,7 @@ describe("service order PDF", () => {
         id: "order", number: "OS-0042", customerId: "customer", customerName: "Cliente Teste",
         phone: "11999999999", serviceType: "Limpeza", equipment: "", address: "Rua Teste",
         date: "2026-03-15", scheduledTime: null, priority: "normal",
-        problem: `Falha relatada ${"detalhe ".repeat(220)}fim-do-relato`,
+        problem: `Falha relatada ${"detalhe ".repeat(650)}fim-do-relato`,
         status: "completed", createdAt: "2026-03-14T12:00:00.000Z",
         completedAt: "2026-03-15T12:00:00.000Z",
       },
@@ -45,19 +54,15 @@ describe("service order PDF", () => {
         }],
       },
     };
-    const pdf = createServiceOrderPdf(report, {
+    const company = {
       id: "company", name: "Empresa Teste", email: "empresa@example.test",
-      segment: "climatization", status: "active",
-    }, { status: () => "Concluida", service: (value) => value });
+      segment: "climatization" as const, status: "active" as const,
+    };
+    const labels = { status: () => "Concluida", service: (value: string) => value };
+    const pdf = createServiceOrderPdf(report, company, labels);
 
     expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
-    const output = pdf.output();
-    const contents = [...output.matchAll(/<<\s*\/Length (\d+)\s*\/Filter \/FlateDecode\s*>>\s*stream\r?\n/g)]
-      .map((match) => {
-        const start = match.index! + match[0].length;
-        const data = output.slice(start, start + Number(match[1]));
-        return inflateSync(Buffer.from(data, "latin1")).toString("latin1");
-      }).join("\n");
+    const contents = pageContents(pdf.output()).join("\n");
     for (const text of [
       "Empresa Teste", "OS-0042", "Cliente Teste", "Falha relatada", "Servico realizado",
       "Filtro teste", "Servico teste", "Tecnico Teste", "Etapa 60", "Filtro trocado",
@@ -65,5 +70,28 @@ describe("service order PDF", () => {
     ]) {
       expect(contents).toContain(text);
     }
+
+    const compactReport: ServiceOrderReport = {
+      ...report,
+      order: { ...report.order, problem: "Verificar funcionamento do equipamento" },
+      events: report.events.slice(0, 3),
+      attendance: report.attendance && {
+        ...report.attendance,
+        photos: [...report.attendance.photos, { ...report.attendance.photos[0]!, id: "photo2", name: "foto2.png" }],
+      },
+    };
+    const compactPdf = createServiceOrderPdf(compactReport, company, labels);
+    expect(compactPdf.getNumberOfPages()).toBeLessThanOrEqual(2);
+    const compactPages = pageContents(compactPdf.output());
+    expect(compactPages.some((page) => page.includes("foto.png") && page.includes("foto2.png"))).toBe(true);
+    for (const text of ["Verificar funcionamento", "Filtro trocado", "Servico teste", "Etapa 3"]) {
+      expect(compactPages.join("\n")).toContain(text);
+    }
+
+    const withoutPhotos = createServiceOrderPdf({
+      ...compactReport,
+      attendance: compactReport.attendance && { ...compactReport.attendance, photos: [] },
+    }, company, labels);
+    expect(withoutPhotos.getNumberOfPages()).toBe(1);
   });
 });

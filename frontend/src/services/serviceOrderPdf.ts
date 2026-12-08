@@ -1,5 +1,5 @@
 import { jsPDF } from "jspdf";
-import { autoTable } from "jspdf-autotable";
+import { autoTable, type CellInput } from "jspdf-autotable";
 import type { CompanySessionUser } from "./api";
 import type { ServiceOrder, ServiceOrderReport } from "./operationsApi";
 import { formatDateTime } from "./teamOrderTimes";
@@ -34,12 +34,12 @@ export function createServiceOrderPdf(
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const margin = 14;
-  doc.setFont("helvetica", "bold").setFontSize(13);
+  const margin = 12;
+  doc.setFont("helvetica", "bold").setFontSize(11);
   const companyLines = doc.splitTextToSize(company.name, pageWidth - 2 * margin) as string[];
-  const headerHeight = 24 + companyLines.length * 5;
-  const top = headerHeight + 9;
-  const bottom = 20;
+  const headerHeight = 19 + companyLines.length * 4.5;
+  const top = headerHeight + 5;
+  const bottom = 16;
   let y = top;
 
   function ensureSpace(height: number) {
@@ -51,29 +51,69 @@ export function createServiceOrderPdf(
 
   function table(title: string, headings: string[], rows: string[][]) {
     if (!rows.length) return;
-    ensureSpace(25);
+    ensureSpace(18);
     autoTable(doc, {
       startY: y,
       margin: { top, bottom, left: margin, right: margin },
       theme: "grid",
       head: [
-        [{ content: title, colSpan: headings.length, styles: { fillColor: [30, 74, 83], textColor: 255, fontStyle: "bold", fontSize: 10 } }],
+        [{ content: title, colSpan: headings.length, styles: { fillColor: [30, 74, 83], textColor: 255, fontStyle: "bold", fontSize: 9 } }],
         headings,
       ],
       body: rows,
       headStyles: { fillColor: [233, 241, 242], textColor: [42, 60, 68], fontStyle: "bold" },
       styles: {
-        font: "helvetica", fontSize: 9, cellPadding: 2.4, overflow: "linebreak",
+        font: "helvetica", fontSize: 8, cellPadding: 1.1, overflow: "linebreak",
         lineColor: [219, 228, 230], lineWidth: 0.15, textColor: [35, 48, 56],
       },
       alternateRowStyles: { fillColor: [249, 251, 251] },
-      didDrawPage: (data) => { if (data.cursor) y = data.cursor.y + 6; },
+      didDrawPage: (data) => { if (data.cursor) y = data.cursor.y + 2; },
     });
   }
 
   function fields(title: string, rows: Array<[string, string | null | undefined]>) {
     const present = rows.filter((row): row is [string, string] => Boolean(row[1]?.trim()));
-    table(title, ["Campo", "Informação"], present);
+    if (!present.length) return;
+    const body: CellInput[][] = [];
+    let pending: [string, string] | null = null;
+    for (const [label, value] of present) {
+      if (value.length > 85 || value.includes("\n")) {
+        if (pending) {
+          body.push([pending[0], { content: pending[1], colSpan: 3 }]);
+          pending = null;
+        }
+        body.push([label, { content: value, colSpan: 3 }]);
+      } else if (pending) {
+        body.push([pending[0], pending[1], label, value]);
+        pending = null;
+      } else {
+        pending = [label, value];
+      }
+    }
+    if (pending) body.push([pending[0], { content: pending[1], colSpan: 3 }]);
+    const width = pageWidth - margin * 2;
+    ensureSpace(16);
+    autoTable(doc, {
+      startY: y,
+      margin: { top, bottom, left: margin, right: margin },
+      theme: "grid",
+      columns: [0, 1, 2, 3].map((dataKey) => ({ dataKey })),
+      head: [[{ content: title, colSpan: 4 }]],
+      body,
+      headStyles: { fillColor: [30, 74, 83], textColor: 255, fontStyle: "bold", fontSize: 9 },
+      styles: {
+        font: "helvetica", fontSize: 8, cellPadding: 1.1, overflow: "linebreak",
+        lineColor: [219, 228, 230], lineWidth: 0.15, textColor: [35, 48, 56],
+      },
+      columnStyles: {
+        0: { cellWidth: width * 0.16, fontStyle: "bold" },
+        1: { cellWidth: width * 0.34 },
+        2: { cellWidth: width * 0.16, fontStyle: "bold" },
+        3: { cellWidth: width * 0.34 },
+      },
+      alternateRowStyles: { fillColor: [249, 251, 251] },
+      didDrawPage: (data) => { if (data.cursor) y = data.cursor.y + 2; },
+    });
   }
 
   const { order, customer, attendance } = report;
@@ -132,7 +172,7 @@ export function createServiceOrderPdf(
       entry.paymentMethod ? paymentMethods[entry.paymentMethod] : null,
       entry.serviceDate ? `Serviço: ${date(entry.serviceDate)}` : null,
       `Registro: ${formatDateTime(entry.createdAt)}`,
-    ].filter(Boolean).join("\n"),
+    ].filter(Boolean).join(" | "),
     date(entry.dueDate),
     currency.format(entry.amount),
   ]));
@@ -146,12 +186,12 @@ export function createServiceOrderPdf(
       ["Solução", closure.solution],
     ]);
     if (closure.signature.length) {
-      ensureSpace(36);
-      doc.setFont("helvetica", "bold").setFontSize(9).setTextColor(42, 60, 68);
+      ensureSpace(29);
+      doc.setFont("helvetica", "bold").setFontSize(8).setTextColor(42, 60, 68);
       doc.text("Assinatura do cliente", margin, y);
       y += 3;
-      const signatureWidth = 75;
-      const signatureHeight = 24;
+      const signatureWidth = 65;
+      const signatureHeight = 20;
       doc.setDrawColor(180, 193, 197);
       doc.rect(margin, y, signatureWidth, signatureHeight);
       doc.setDrawColor(20, 44, 56).setLineWidth(0.35);
@@ -163,25 +203,32 @@ export function createServiceOrderPdf(
             margin + current.x * signatureWidth, y + current.y * signatureHeight);
         }
       }
-      y += signatureHeight + 8;
+      y += signatureHeight + 5;
     }
   }
 
-  for (const [index, photo] of (attendance?.photos ?? []).entries()) {
-    const data = `data:${photo.type};base64,${photo.data}`;
-    const properties = doc.getImageProperties(data);
-    const width = Math.min(150, properties.width * 90 / properties.height);
-    const height = width * properties.height / properties.width;
-    doc.setFont("helvetica", "bold").setFontSize(9);
-    const title = doc.splitTextToSize(`Foto ${index + 1}: ${photo.name}`, pageWidth - 2 * margin) as string[];
-    const titleHeight = title.length * 4;
-    ensureSpace(titleHeight + height + 8);
-    doc.setFont("helvetica", "bold").setFontSize(9).setTextColor(42, 60, 68);
-    doc.text(title, margin, y);
-    y += titleHeight;
-    doc.addImage(data, photo.type === "image/jpeg" ? "JPEG" : photo.type === "image/png" ? "PNG" : "WEBP",
-      margin, y, width, height);
-    y += height + 8;
+  const photos = attendance?.photos ?? [];
+  const photoColumnWidth = (pageWidth - margin * 2 - 6) / 2;
+  for (let index = 0; index < photos.length; index += 2) {
+    doc.setFont("helvetica", "bold").setFontSize(8);
+    const row = photos.slice(index, index + 2).map((photo, column) => {
+      const data = `data:${photo.type};base64,${photo.data}`;
+      const properties = doc.getImageProperties(data);
+      const width = Math.min(photoColumnWidth, properties.width * 55 / properties.height);
+      const height = width * properties.height / properties.width;
+      const title = doc.splitTextToSize(`Foto ${index + column + 1}: ${photo.name}`, photoColumnWidth) as string[];
+      return { photo, data, width, height, title, titleHeight: title.length * 3.5 };
+    });
+    const rowHeight = Math.max(...row.map((item) => item.titleHeight + item.height));
+    ensureSpace(rowHeight + 5);
+    doc.setFont("helvetica", "bold").setFontSize(8).setTextColor(42, 60, 68);
+    for (const [column, item] of row.entries()) {
+      const x = margin + column * (photoColumnWidth + 6);
+      doc.text(item.title, x, y);
+      doc.addImage(item.data, item.photo.type === "image/jpeg" ? "JPEG" : item.photo.type === "image/png" ? "PNG" : "WEBP",
+        x, y + item.titleHeight, item.width, item.height);
+    }
+    y += rowHeight + 5;
   }
 
   const pages = doc.getNumberOfPages();
@@ -189,15 +236,15 @@ export function createServiceOrderPdf(
     doc.setPage(page);
     doc.setFillColor(30, 74, 83);
     doc.rect(0, 0, pageWidth, headerHeight, "F");
-    doc.setTextColor(255, 255, 255).setFont("helvetica", "bold").setFontSize(13);
-    doc.text(companyLines, margin, 9);
-    doc.setFont("helvetica", "normal").setFontSize(10);
-    doc.text("Relatório de Ordem de Serviço", margin, 13 + companyLines.length * 5);
-    doc.text(`${order.number} | ${labels.status(order.status)}`, margin, 19 + companyLines.length * 5);
-    doc.setDrawColor(219, 228, 230).line(margin, pageHeight - 14, pageWidth - margin, pageHeight - 14);
+    doc.setTextColor(255, 255, 255).setFont("helvetica", "bold").setFontSize(11);
+    doc.text(companyLines, margin, 7);
+    doc.setFont("helvetica", "normal").setFontSize(9);
+    doc.text("Relatório de Ordem de Serviço", margin, 10 + companyLines.length * 4.5);
+    doc.text(`${order.number} | ${labels.status(order.status)}`, margin, 15 + companyLines.length * 4.5);
+    doc.setDrawColor(219, 228, 230).line(margin, pageHeight - 11, pageWidth - margin, pageHeight - 11);
     doc.setTextColor(100, 114, 120).setFontSize(8);
-    doc.text(`Relatório ${order.number}`, margin, pageHeight - 9);
-    doc.text(`Página ${page} de ${pages}`, pageWidth - margin, pageHeight - 9, { align: "right" });
+    doc.text(`Relatório ${order.number}`, margin, pageHeight - 6);
+    doc.text(`Página ${page} de ${pages}`, pageWidth - margin, pageHeight - 6, { align: "right" });
   }
   return doc;
 }
