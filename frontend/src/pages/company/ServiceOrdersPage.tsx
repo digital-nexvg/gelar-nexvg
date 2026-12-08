@@ -78,6 +78,15 @@ const statusOptions: Array<{ value: ServiceOrder["status"]; label: string }> = [
   { value: "cancelled", label: "Cancelada" },
 ];
 
+type ServiceOrderPeriod = "all" | "7days" | "1month" | "3months";
+
+const serviceOrderPeriods: Array<{ value: ServiceOrderPeriod; label: string }> = [
+  { value: "all", label: "Todas as datas" },
+  { value: "7days", label: "Últimos 7 dias" },
+  { value: "1month", label: "Último mês" },
+  { value: "3months", label: "Últimos 3 meses" },
+];
+
 function formatDate(value: string) {
   const [year, month, day] = value.split("-").map(Number);
   return new Intl.DateTimeFormat("pt-BR", {
@@ -85,6 +94,27 @@ function formatDate(value: string) {
     month: "short",
     year: "numeric",
   }).format(new Date(year, month - 1, day));
+}
+
+function dateKey(value: Date) {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function subtractMonths(value: Date, months: number) {
+  const result = new Date(value);
+  const day = result.getDate();
+  result.setDate(1);
+  result.setMonth(result.getMonth() - months);
+  const lastDay = new Date(result.getFullYear(), result.getMonth() + 1, 0).getDate();
+  result.setDate(Math.min(day, lastDay));
+  return result;
+}
+
+function normalizeSearch(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 export function ServiceOrdersPage() {
@@ -96,6 +126,8 @@ export function ServiceOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [period, setPeriod] = useState<ServiceOrderPeriod>("all");
+  const [customerSearch, setCustomerSearch] = useState("");
   const [detailRefreshing, setDetailRefreshing] = useState(false);
   const [detailError, setDetailError] = useState("");
   const [detailAttempt, setDetailAttempt] = useState(0);
@@ -139,16 +171,31 @@ export function ServiceOrdersPage() {
     return () => { active = false; };
   }, [selectedId, isAutomotive, isAesthetics, detailAttempt]);
 
-  const openCount = orders.filter(
+  const today = new Date();
+  const todayKey = dateKey(today);
+  const periodStart = period === "7days"
+    ? dateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6))
+    : period === "1month"
+      ? dateKey(subtractMonths(today, 1))
+      : period === "3months"
+        ? dateKey(subtractMonths(today, 3))
+        : null;
+  const normalizedCustomerSearch = normalizeSearch(customerSearch.trim());
+  const filteredOrders = orders.filter((order) =>
+    (!periodStart || (order.date >= periodStart && order.date <= todayKey)) &&
+    (!normalizedCustomerSearch ||
+      normalizeSearch(order.customerName).includes(normalizedCustomerSearch)),
+  );
+  const openCount = filteredOrders.filter(
     (order) => !["completed", "cancelled"].includes(order.status),
   ).length;
-  const inProgressCount = orders.filter(
+  const inProgressCount = filteredOrders.filter(
     (order) => order.status === "in_progress",
   ).length;
-  const waitingCount = orders.filter(
+  const waitingCount = filteredOrders.filter(
     (order) => order.status === "waiting_parts",
   ).length;
-  const completedCount = orders.filter(
+  const completedCount = filteredOrders.filter(
     (order) => order.status === "completed",
   ).length;
 
@@ -205,8 +252,8 @@ export function ServiceOrdersPage() {
       <section className="metrics-grid metrics-grid--four" aria-label={isAesthetics ? "Resumo dos procedimentos" : "Resumo das ordens"}>
         <MetricCard
           label={isAesthetics ? "Registrados" : "Na lista"}
-          value={String(orders.length).padStart(2, "0")}
-          detail={isAesthetics ? "Procedimentos cadastrados" : "Ordens cadastradas"}
+          value={String(filteredOrders.length).padStart(2, "0")}
+          detail={isAesthetics ? "Procedimentos encontrados" : "Ordens encontradas"}
           tone="blue"
         />
         <MetricCard
@@ -250,12 +297,37 @@ export function ServiceOrdersPage() {
             </p>
           </div>
           <span className="panel__count">
-            {orders.length} {isAesthetics ? "procedimentos" : "ordens"}
+            {filteredOrders.length} {isAesthetics ? "procedimentos" : "ordens"}
           </span>
         </div>
         {error ? (
           <p className="module-request-error" role="alert">{error}</p>
         ) : null}
+        <div className="service-orders-filters">
+          <label>
+            Período da OS
+            <select
+              onChange={(event) => setPeriod(
+                serviceOrderPeriods.find((option) => option.value === event.target.value)?.value ?? "all",
+              )}
+              value={period}
+            >
+              {serviceOrderPeriods.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Cliente
+            <input
+              autoComplete="off"
+              onChange={(event) => setCustomerSearch(event.target.value)}
+              placeholder="Digite o nome do cliente"
+              type="search"
+              value={customerSearch}
+            />
+          </label>
+        </div>
         <div className="table-scroll">
           <table className="data-table">
             <thead>
@@ -280,7 +352,7 @@ export function ServiceOrdersPage() {
               </tr>
             </thead>
             <tbody>
-              {orders.map((order) => (
+              {filteredOrders.map((order) => (
                 <tr
                   key={order.id}
                   className={`service-order-row${selectedId === order.id ? " is-selected" : ""}`}
@@ -333,8 +405,14 @@ export function ServiceOrdersPage() {
               {loading ? (
                 <tr><td className="table-empty" colSpan={5}>Carregando ordens...</td></tr>
               ) : null}
-              {!loading && orders.length === 0 ? (
-                <tr><td className="table-empty" colSpan={5}>Nenhuma ordem cadastrada.</td></tr>
+              {!loading && filteredOrders.length === 0 ? (
+                <tr>
+                  <td className="table-empty" colSpan={5}>
+                    {orders.length === 0
+                      ? "Nenhuma ordem cadastrada."
+                      : "Nenhuma OS encontrada com os filtros selecionados."}
+                  </td>
+                </tr>
               ) : null}
             </tbody>
           </table>

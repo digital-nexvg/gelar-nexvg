@@ -438,6 +438,40 @@
   font-weight: 600;
 }
 
+.service-orders-filters {
+  display: grid;
+  grid-template-columns: minmax(12rem, 0.8fr) minmax(16rem, 1.2fr);
+  gap: 0.75rem;
+  padding: 0 1.25rem 1rem;
+}
+
+.service-orders-filters label {
+  display: grid;
+  gap: 0.35rem;
+  color: #536978;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.service-orders-filters input,
+.service-orders-filters select {
+  width: 100%;
+  min-height: 2.65rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--company-line);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  font: inherit;
+  font-weight: 450;
+}
+
+.service-orders-filters input:focus-visible,
+.service-orders-filters select:focus-visible {
+  outline: 3px solid #65b9c1;
+  outline-offset: 2px;
+}
+
 .table-scroll {
   width: 100%;
   overflow-x: auto;
@@ -1253,6 +1287,11 @@
   .panel__count {
     padding-top: 0.15rem;
     font-size: 0.65rem;
+  }
+
+  .service-orders-filters {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 0.9rem;
   }
 
   .daily-agenda {

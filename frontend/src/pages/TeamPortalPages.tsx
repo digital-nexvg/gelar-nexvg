@@ -250,7 +250,7 @@ export function TeamPortalPage() {
                 <ModuleIcon name="profile" />
               </summary>
               <div className="team-profile__menu">
-                <span>Funcionário</span>
+                <span>{session.employee.jobTitle}</span>
                 <strong>{session.employee.name}</strong>
                 <Button type="button" variant="secondary" onClick={() => void logout()}>Sair do acesso</Button>
               </div>
