@@ -137,6 +137,19 @@ export class JsonIdentityRepository implements ApplicationRepository {
     );
   }
 
+  async updateCompanyProfile(
+    id: string,
+    profile: Pick<Company, "name" | "email" | "segment" | "logoDataUrl">,
+  ) {
+    await this.mutate((store) => {
+      const company = store.companies.find((item) => item.id === id);
+      if (!company) {
+        throw new AppError(404, "COMPANY_NOT_FOUND", "Empresa não encontrada.");
+      }
+      Object.assign(company, profile);
+    });
+  }
+
   async updateCompanyStatus(id: string, status: AccountStatus) {
     await this.mutate((store) => {
       const company = store.companies.find((item) => item.id === id);

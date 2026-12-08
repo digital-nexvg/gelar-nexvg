@@ -144,6 +144,7 @@ function publicPrincipal(principal: SessionPrincipal) {
       name: principal.company.name,
       email: principal.company.email,
       segment: principal.company.segment,
+      logoDataUrl: principal.company.logoDataUrl,
       status: principal.company.status,
     },
   };

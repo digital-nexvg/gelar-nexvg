@@ -6,6 +6,7 @@ import {
   createCompanySchema,
   createCompanyUserSchema,
   temporaryPasswordBodySchema,
+  updateCompanySchema,
 } from "../validators/schemas.js";
 
 export function createAdminCompanyController(
@@ -31,6 +32,18 @@ export function createAdminCompanyController(
       response
         .status(201)
         .json(await companyService.createCompany(input));
+    },
+    updateProfile: async (
+      request: Request,
+      response: Parameters<RequestHandler>[1],
+    ) => {
+      const input = updateCompanySchema.parse(request.body);
+      response.json({
+        company: await companyService.updateCompanyProfile(
+          param(request, "companyId"),
+          input,
+        ),
+      });
     },
     setCompanyStatus: async (
       request: Request,

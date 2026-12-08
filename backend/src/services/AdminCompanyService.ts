@@ -47,6 +47,7 @@ export class AdminCompanyService {
     login: string;
     temporaryPassword: string;
     segment: Company["segment"];
+    logoDataUrl?: Company["logoDataUrl"];
   }) {
     const now = new Date().toISOString();
     const company: Company = {
@@ -54,6 +55,7 @@ export class AdminCompanyService {
       name: input.companyName.trim(),
       email: input.email.trim().toLowerCase(),
       segment: input.segment,
+      logoDataUrl: input.logoDataUrl ?? null,
       status: "active",
       createdAt: now,
     };
@@ -109,6 +111,28 @@ export class AdminCompanyService {
 
   async setCompanyStatus(companyId: string, status: AccountStatus) {
     await this.repository.updateCompanyStatus(companyId, status);
+    return this.getCompany(companyId);
+  }
+
+  async updateCompanyProfile(
+    companyId: string,
+    input: {
+      companyName: string;
+      email: string;
+      segment: Company["segment"];
+      logoDataUrl: Company["logoDataUrl"];
+    },
+  ) {
+    const company = await this.repository.findCompanyById(companyId);
+    if (!company) {
+      throw new AppError(404, "COMPANY_NOT_FOUND", "Empresa não encontrada.");
+    }
+    await this.repository.updateCompanyProfile(companyId, {
+      name: input.companyName.trim(),
+      email: input.email.trim().toLowerCase(),
+      segment: input.segment,
+      logoDataUrl: input.logoDataUrl,
+    });
     return this.getCompany(companyId);
   }
 

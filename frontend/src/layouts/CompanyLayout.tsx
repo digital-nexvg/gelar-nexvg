@@ -71,14 +71,26 @@ export function CompanyLayout() {
           <div className="company-header__identity">
             <div className="company-header__company">
               <span className="company-header__caption">Unidade ativa</span>
-              <strong>{sessionUser.company.name}</strong>
+              {sessionUser.company.segment === "climatization" &&
+              sessionUser.company.logoDataUrl ? (
+                <img
+                  alt={sessionUser.company.name}
+                  className="company-header__logo"
+                  src={sessionUser.company.logoDataUrl}
+                />
+              ) : (
+                <strong>{sessionUser.company.name}</strong>
+              )}
             </div>
-            <span
-              className="company-header__avatar"
-              aria-label={sessionUser.company.name}
-            >
-              {companyInitials}
-            </span>
+            {sessionUser.company.segment === "climatization" &&
+            sessionUser.company.logoDataUrl ? null : (
+              <span
+                className="company-header__avatar"
+                aria-label={sessionUser.company.name}
+              >
+                {companyInitials}
+              </span>
+            )}
             <Button onClick={handleLogout} type="button" variant="secondary">
               Sair
             </Button>

@@ -23,6 +23,7 @@ type ClientFormValues = {
   segment: CompanySegment;
   login: string;
   password: string;
+  logoDataUrl: string | null;
 };
 
 type ApiCompany = {
@@ -30,6 +31,7 @@ type ApiCompany = {
   name: string;
   email: string;
   segment: CompanySegment;
+  logoDataUrl: string | null;
   status: "active" | "inactive";
   createdAt: string;
   users: Array<{
@@ -48,6 +50,7 @@ function toAdminClient(company: ApiCompany): AdminClient {
     companyName: company.name,
     email: company.email,
     segment: company.segment,
+    logoDataUrl: company.logoDataUrl,
     status: company.status,
     passwordSetupComplete:
       company.users.length > 0 &&
@@ -124,7 +127,33 @@ const emptyForm: ClientFormValues = {
   segment: "climatization",
   login: "",
   password: "",
+  logoDataUrl: null,
 };
+
+const MAX_LOGO_BYTES = 1_000_000;
+const ALLOWED_LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+function readLogoFile(file: File): Promise<string> {
+  if (!ALLOWED_LOGO_TYPES.includes(file.type)) {
+    return Promise.reject(new Error("Escolha uma imagem PNG, JPG ou WebP."));
+  }
+  if (file.size > MAX_LOGO_BYTES) {
+    return Promise.reject(new Error("A logo deve ter no máximo 1 MB."));
+  }
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Não foi possível ler a imagem."));
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("O arquivo selecionado não pôde ser carregado."));
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export function AdminHomePage() {
   const [clientState, setClientState] = useState<{
@@ -136,6 +165,7 @@ export function AdminHomePage() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [updatingClientId, setUpdatingClientId] = useState<string | null>(null);
   const [deletingClientId, setDeletingClientId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -252,35 +282,78 @@ export function AdminHomePage() {
     setFormError("");
   }
 
+  async function handleLogoChange(file: File | null) {
+    if (!file) return;
+    try {
+      updateFormValue("logoDataUrl", await readLogoFile(file));
+    } catch (error) {
+      setFormError(
+        error instanceof Error ? error.message : "Não foi possível carregar a logo.",
+      );
+    }
+  }
+
+  function editClient(client: AdminClient) {
+    setEditingClientId(client.id);
+    setFormValues({
+      companyName: client.companyName,
+      email: client.email,
+      segment: client.segment,
+      login: "",
+      password: "",
+      logoDataUrl: client.logoDataUrl,
+    });
+    setFormError("");
+    setIsFormOpen(true);
+  }
+
   async function handleCreateClient(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const companyName = formValues.companyName.trim();
     const email = formValues.email.trim();
     const login = formValues.login.trim();
 
-    if (!companyName || !email || !login || !formValues.password.trim()) {
-      setFormError("Preencha todos os campos antes de criar o acesso.");
+    if (
+      !companyName ||
+      !email ||
+      (!editingClientId && (!login || !formValues.password.trim()))
+    ) {
+      setFormError("Preencha todos os campos obrigatórios.");
       return;
     }
 
     setSubmitting(true);
     try {
-      await apiRequest("/admin/companies", {
-        method: "POST",
-        ...jsonBody({
+      if (editingClientId) {
+        await apiRequest(`/admin/companies/${editingClientId}`, {
+          method: "PATCH",
+          ...jsonBody({
+            companyName,
+            email,
+            segment: formValues.segment,
+            logoDataUrl: formValues.logoDataUrl,
+          }),
+        });
+      } else {
+        await apiRequest("/admin/companies", {
+          method: "POST",
+          ...jsonBody({
+            companyName,
+            email,
+            login,
+            temporaryPassword: formValues.password,
+            segment: formValues.segment,
+            logoDataUrl: formValues.logoDataUrl,
+          }),
+        });
+        setNewCredential({
           companyName,
-          email,
           login,
-          temporaryPassword: formValues.password,
-          segment: formValues.segment,
-        }),
-      });
-      setNewCredential({
-        companyName,
-        login,
-        password: formValues.password,
-      });
+          password: formValues.password,
+        });
+      }
       setFormValues(emptyForm);
+      setEditingClientId(null);
       setFormError("");
       setIsFormOpen(false);
       try {
@@ -296,7 +369,12 @@ export function AdminHomePage() {
       }
     } catch (error) {
       setFormError(
-        errorMessage(error, "Não foi possível criar o acesso."),
+        errorMessage(
+          error,
+          editingClientId
+            ? "Não foi possível atualizar a empresa."
+            : "Não foi possível criar o acesso.",
+        ),
       );
     } finally {
       setSubmitting(false);
@@ -392,12 +470,24 @@ export function AdminHomePage() {
         actions={
           <Button
             onClick={() => {
-              setIsFormOpen((isOpen) => !isOpen);
+              if (isFormOpen) {
+                setIsFormOpen(false);
+                setEditingClientId(null);
+                setFormValues(emptyForm);
+              } else {
+                setEditingClientId(null);
+                setFormValues(emptyForm);
+                setIsFormOpen(true);
+              }
               setFormError("");
             }}
             type="button"
           >
-            {isFormOpen ? "Fechar cadastro" : "+ Novo cliente"}
+            {isFormOpen
+              ? editingClientId
+                ? "Fechar edição"
+                : "Fechar cadastro"
+              : "+ Novo cliente"}
           </Button>
         }
       />
@@ -437,8 +527,10 @@ export function AdminHomePage() {
         <section className="admin-panel admin-create-panel">
           <div className="admin-panel__heading">
             <div>
-              <span className="admin-panel__eyebrow">Novo cadastro</span>
-              <h2>Criar acesso de cliente</h2>
+              <span className="admin-panel__eyebrow">
+                {editingClientId ? "Editar cadastro" : "Novo cadastro"}
+              </span>
+              <h2>{editingClientId ? "Editar empresa" : "Criar acesso de cliente"}</h2>
             </div>
           </div>
           <form className="admin-client-form" onSubmit={handleCreateClient}>
@@ -483,46 +575,84 @@ export function AdminHomePage() {
                 value={formValues.email}
               />
             </label>
+            {!editingClientId ? (
+              <>
+                <label>
+                  <span>Login</span>
+                  <input
+                    autoComplete="username"
+                    maxLength={80}
+                    onChange={(event) => updateFormValue("login", event.target.value)}
+                    required
+                    value={formValues.login}
+                  />
+                </label>
+                <label>
+                  <span>Senha provisória</span>
+                  <input
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={72}
+                    onChange={(event) =>
+                      updateFormValue("password", event.target.value)
+                    }
+                    required
+                    type="password"
+                    value={formValues.password}
+                  />
+                </label>
+              </>
+            ) : null}
             <label>
-              <span>Login</span>
+              <span>Logo da empresa (PNG, JPG ou WebP; até 1 MB)</span>
               <input
-                autoComplete="username"
-                maxLength={80}
-                onChange={(event) => updateFormValue("login", event.target.value)}
-                required
-                value={formValues.login}
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0] ?? null;
+                  event.currentTarget.value = "";
+                  void handleLogoChange(file);
+                }}
+                type="file"
               />
             </label>
-            <label>
-              <span>Senha provisória</span>
-              <input
-                autoComplete="new-password"
-                minLength={8}
-                maxLength={72}
-                onChange={(event) =>
-                  updateFormValue("password", event.target.value)
-                }
-                required
-                type="password"
-                value={formValues.password}
-              />
-            </label>
+            {formValues.logoDataUrl ? (
+              <div className="admin-logo-preview">
+                <img alt="Prévia da logo da empresa" src={formValues.logoDataUrl} />
+                <Button
+                  onClick={() => updateFormValue("logoDataUrl", null)}
+                  type="button"
+                  variant="secondary"
+                >
+                  Remover logo
+                </Button>
+              </div>
+            ) : null}
             {formError ? (
               <p className="admin-error admin-client-form__error" role="alert">
                 {formError}
               </p>
             ) : null}
-            <p className="admin-client-form__hint">
-              Use entre 8 e 72 caracteres. A senha será mostrada uma vez
-              após o cadastro; o backend armazenará apenas o hash.
-            </p>
+            {!editingClientId ? (
+              <p className="admin-client-form__hint">
+                Use entre 8 e 72 caracteres. A senha será mostrada uma vez
+                após o cadastro; o backend armazenará apenas o hash.
+              </p>
+            ) : null}
             <div className="admin-client-form__actions">
               <Button disabled={submitting} type="submit">
-                {submitting ? "Criando..." : "Criar acesso"}
+                {submitting
+                  ? editingClientId
+                    ? "Salvando..."
+                    : "Criando..."
+                  : editingClientId
+                    ? "Salvar alterações"
+                    : "Criar acesso"}
               </Button>
               <Button
                 onClick={() => {
                   setIsFormOpen(false);
+                  setEditingClientId(null);
+                  setFormValues(emptyForm);
                   setFormError("");
                 }}
                 type="button"
@@ -674,6 +804,17 @@ export function AdminHomePage() {
                     </td>
                     <td className="admin-client-table__action">
                       <div className="admin-client-table__actions">
+                        <button
+                          className="admin-client-action"
+                          onClick={() => editClient(client)}
+                          disabled={
+                            updatingClientId === client.id ||
+                            deletingClientId === client.id
+                          }
+                          type="button"
+                        >
+                          Editar
+                        </button>
                         <button
                           className={`admin-client-action admin-client-action--${client.status}`}
                           onClick={() => toggleClientStatus(client)}

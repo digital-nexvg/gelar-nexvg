@@ -111,6 +111,12 @@ const controlPlaneMigrations: Migration[] = [
        ON companies (team_code)`,
     ],
   },
+  {
+    version: "007_company_logo",
+    statements: [
+      "ALTER TABLE companies ADD COLUMN logo_data_url text",
+    ],
+  },
 ];
 
 const tenantMigrations: Migration[] = [

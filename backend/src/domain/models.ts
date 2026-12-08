@@ -38,6 +38,7 @@ export const companySchema = z.object({
   name: z.string().min(1),
   email: z.string().email(),
   segment: companySegmentSchema.default("climatization"),
+  logoDataUrl: z.string().nullable().default(null),
   status: accountStatusSchema,
   teamSessionVersion: z.number().int().nonnegative().optional(),
   createdAt: z.string().datetime(),

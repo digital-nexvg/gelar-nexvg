@@ -9,6 +9,7 @@ import {
   createCompanySchema,
   createCompanyUserSchema,
   temporaryPasswordBodySchema,
+  updateCompanySchema,
 } from "../validators/schemas.js";
 
 export function createAdminCompanyRouter(
@@ -22,6 +23,11 @@ export function createAdminCompanyRouter(
   router.get("/", controller.list);
   router.post("/", validateBody(createCompanySchema), controller.create);
   router.get("/:companyId", controller.get);
+  router.patch(
+    "/:companyId",
+    validateBody(updateCompanySchema),
+    controller.updateProfile,
+  );
   router.patch(
     "/:companyId/status",
     validateBody(accountStatusSchema),

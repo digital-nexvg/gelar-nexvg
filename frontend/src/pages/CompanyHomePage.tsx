@@ -114,7 +114,21 @@ export function CompanyHomePage() {
     <div className="module-page">
       <PageHeader
         eyebrow={todayLabel}
-        title={`Olá, ${sessionUser.company.name}`}
+        title={
+          sessionUser.company.segment === "climatization" &&
+          sessionUser.company.logoDataUrl ? (
+            <>
+              Olá,{" "}
+              <img
+                alt={sessionUser.company.name}
+                className="company-greeting__logo"
+                src={sessionUser.company.logoDataUrl}
+              />
+            </>
+          ) : (
+            `Olá, ${sessionUser.company.name}`
+          )
+        }
         description={
           isAutomotive
             ? "Acompanhe clientes, veículos, serviços e resultados da sua loja."

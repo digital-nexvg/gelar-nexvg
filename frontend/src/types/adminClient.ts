@@ -16,6 +16,7 @@ export type AdminClient = {
   companyName: string;
   email: string;
   segment: CompanySegment;
+  logoDataUrl: string | null;
   status: AdminClientStatus;
   passwordSetupComplete: boolean;
   createdAt: string;

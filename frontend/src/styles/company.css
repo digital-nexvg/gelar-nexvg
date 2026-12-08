@@ -44,6 +44,22 @@
   font-weight: 650;
 }
 
+.company-header__logo {
+  display: block;
+  width: auto;
+  max-width: 7rem;
+  height: 2.5rem;
+  object-fit: contain;
+}
+
+.company-greeting__logo {
+  display: inline-block;
+  max-width: min(12rem, 45vw);
+  max-height: 2.5rem;
+  vertical-align: middle;
+  object-fit: contain;
+}
+
 .company-header__avatar {
   display: grid;
   width: 2.5rem;

@@ -25,6 +25,10 @@ export interface IdentityRepository {
   createCompanyUser(user: CompanyUser): Promise<void>;
   listCompaniesWithUsers(): Promise<CompanyWithUsers[]>;
   findCompanyById(id: string): Promise<Company | undefined>;
+  updateCompanyProfile(
+    id: string,
+    profile: Pick<Company, "name" | "email" | "segment" | "logoDataUrl">,
+  ): Promise<void>;
   updateCompanyStatus(id: string, status: AccountStatus): Promise<void>;
   deleteCompany(id: string): Promise<void>;
   updateUserStatus(id: string, status: AccountStatus): Promise<void>;

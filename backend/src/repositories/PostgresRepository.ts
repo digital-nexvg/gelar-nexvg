@@ -52,6 +52,7 @@ type CompanyRow = QueryResultRow & {
   name: string;
   email: string;
   segment: Company["segment"];
+  logo_data_url: string | null;
   status: string;
   database_name: string;
   team_session_version: number;
@@ -260,13 +261,14 @@ export class PostgresRepository implements ApplicationRepository {
       await withTransaction(this.controlPool, async (client) => {
         await client.query(
           `INSERT INTO companies (
-            id, name, email, segment, status, database_name, created_at, team_code
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+            id, name, email, segment, logo_data_url, status, database_name, created_at, team_code
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
           [
             company.id,
             company.name,
             company.email,
             company.segment,
+            company.logoDataUrl,
             company.status,
             databaseName,
             company.createdAt,
@@ -300,7 +302,7 @@ export class PostgresRepository implements ApplicationRepository {
     await this.initialize();
     const [companyResult, userResult] = await Promise.all([
       this.controlPool.query<CompanyRow>(
-        `SELECT id, name, email, segment, status, database_name, created_at, team_session_version
+        `SELECT id, name, email, segment, logo_data_url, status, database_name, created_at, team_session_version
          FROM companies ORDER BY created_at DESC`,
       ),
       this.controlPool.query<ClientUserRow>(
@@ -325,11 +327,27 @@ export class PostgresRepository implements ApplicationRepository {
   async findCompanyById(id: string) {
     await this.initialize();
     const result = await this.controlPool.query<CompanyRow>(
-      `SELECT id, name, email, segment, status, database_name, created_at, team_session_version
+      `SELECT id, name, email, segment, logo_data_url, status, database_name, created_at, team_session_version
        FROM companies WHERE id = $1`,
       [id],
     );
     return result.rows[0] ? mapCompany(result.rows[0]) : undefined;
+  }
+
+  async updateCompanyProfile(
+    id: string,
+    profile: Pick<Company, "name" | "email" | "segment" | "logoDataUrl">,
+  ) {
+    await this.initialize();
+    const result = await this.controlPool.query(
+      `UPDATE companies
+       SET name = $2, email = $3, segment = $4, logo_data_url = $5
+       WHERE id = $1`,
+      [id, profile.name, profile.email, profile.segment, profile.logoDataUrl],
+    );
+    if (result.rowCount === 0) {
+      throw new AppError(404, "COMPANY_NOT_FOUND", "Empresa não encontrada.");
+    }
   }
 
   async updateCompanyStatus(id: string, status: AccountStatus) {
@@ -881,7 +899,7 @@ export class PostgresRepository implements ApplicationRepository {
   async findCompanyByTeamCode(code: string) {
     await this.initialize();
     const result = await this.controlPool.query<CompanyRow>(
-      `SELECT id, name, email, segment, status, database_name, created_at, team_session_version
+      `SELECT id, name, email, segment, logo_data_url, status, database_name, created_at, team_session_version
        FROM companies WHERE team_code = $1`,
       [code],
     );
@@ -1692,6 +1710,7 @@ function mapCompany(row: CompanyRow): Company {
     name: row.name,
     email: row.email,
     segment: row.segment,
+    logoDataUrl: row.logo_data_url ?? null,
     status: row.status as AccountStatus,
     teamSessionVersion: row.team_session_version,
     createdAt: toTimestamp(row.created_at),

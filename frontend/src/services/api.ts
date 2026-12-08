@@ -20,6 +20,7 @@ export type CompanySessionUser = {
     name: string;
     email: string;
     segment: CompanySegment;
+    logoDataUrl: string | null;
     status: "active" | "blocked";
   };
 };

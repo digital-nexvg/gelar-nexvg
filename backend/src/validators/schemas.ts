@@ -3,6 +3,13 @@ import { companySegmentSchema } from "../domain/models.js";
 
 const loginSchema = z.string().trim().min(3).max(80);
 const emailSchema = z.string().trim().email().max(254).transform((value) => value.toLowerCase());
+const companyLogoSchema = z
+  .string()
+  .max(1_400_000)
+  .regex(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/)
+  .nullable()
+  .optional()
+  .default(null);
 export const passwordSchema = z
   .string()
   .min(8)
@@ -22,7 +29,15 @@ export const createCompanySchema = z.object({
   login: loginSchema,
   temporaryPassword: passwordSchema,
   segment: companySegmentSchema.optional().default("climatization"),
+  logoDataUrl: companyLogoSchema,
 });
+
+export const updateCompanySchema = z.object({
+  companyName: z.string().trim().min(2).max(120),
+  email: emailSchema,
+  segment: companySegmentSchema,
+  logoDataUrl: companyLogoSchema,
+}).strict();
 
 export const createCompanyUserSchema = z.object({
   email: emailSchema,

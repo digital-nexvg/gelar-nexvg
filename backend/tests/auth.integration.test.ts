@@ -175,6 +175,55 @@ describe("authentication and company access", () => {
     expect(stored).not.toContain(permanentClientPassword);
   });
 
+  it("creates and updates a company logo for the client portal", async () => {
+    const logoDataUrl =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/r3cAAAAASUVORK5CYII=";
+    await adminAgent
+      .post("/api/v1/admin/auth/login")
+      .send({ login: "nexvg-admin", password: initialAdminPassword })
+      .expect(200);
+    const created = await adminAgent
+      .post("/api/v1/admin/companies")
+      .send({
+        companyName: "Logo Clima",
+        email: "contato@logoclima.test",
+        login: "logo-clima",
+        temporaryPassword: temporaryClientPassword,
+        logoDataUrl,
+      })
+      .expect(201);
+    expect(created.body.company.logoDataUrl).toBe(logoDataUrl);
+
+    const clientAgent = request.agent(app);
+    const clientLogin = await clientAgent
+      .post("/api/v1/client/auth/login")
+      .send({ login: "logo-clima", password: temporaryClientPassword })
+      .expect(200);
+    expect(clientLogin.body.user.company.logoDataUrl).toBe(logoDataUrl);
+
+    const updated = await adminAgent
+      .patch(`/api/v1/admin/companies/${created.body.company.id}`)
+      .send({
+        companyName: "Logo Clima Atualizada",
+        email: "novo@logoclima.test",
+        segment: "climatization",
+        logoDataUrl: null,
+      })
+      .expect(200);
+    expect(updated.body.company.logoDataUrl).toBeNull();
+    expect(updated.body.company.name).toBe("Logo Clima Atualizada");
+
+    await adminAgent
+      .patch(`/api/v1/admin/companies/${created.body.company.id}`)
+      .send({
+        companyName: "Logo Clima Atualizada",
+        email: "novo@logoclima.test",
+        segment: "climatization",
+        logoDataUrl: "data:image/svg+xml;base64,PHN2Zz4=",
+      })
+      .expect(400);
+  });
+
   it("resets a client password once using the email link and revokes existing sessions", async () => {
     await adminAgent
       .post("/api/v1/admin/auth/login")
