@@ -56,7 +56,7 @@ describe("service order PDF", () => {
     };
     const company = {
       id: "company", name: "Empresa Teste", email: "empresa@example.test",
-      segment: "climatization" as const, status: "active" as const,
+      segment: "climatization" as const, logoDataUrl: null, status: "active" as const,
     };
     const labels = { status: () => "Concluida", service: (value: string) => value };
     const pdf = createServiceOrderPdf(report, company, labels);
@@ -93,5 +93,38 @@ describe("service order PDF", () => {
       attendance: compactReport.attendance && { ...compactReport.attendance, photos: [] },
     }, company, labels);
     expect(withoutPhotos.getNumberOfPages()).toBe(1);
+  });
+
+  it("uses the company logo instead of its name in the PDF", () => {
+    const report: ServiceOrderReport = {
+      order: {
+        id: "order", number: "OS-0042", customerId: "customer", customerName: "Cliente Teste",
+        phone: "11999999999", serviceType: "Limpeza", equipment: "", address: "Rua Teste",
+        date: "2026-03-15", scheduledTime: null, priority: "normal",
+        problem: "Falha relatada", status: "completed", createdAt: "2026-03-14T12:00:00.000Z",
+        completedAt: "2026-03-15T12:00:00.000Z",
+      },
+      customer: {
+        id: "customer", name: "Cliente Teste", email: "", phone: "", document: "",
+        address: "", number: "", neighborhood: "", city: "", vehiclePlate: "", vehicleMake: "",
+        vehicleModel: "", vehicleYear: "", vehicleColor: "", notes: "", createdAt: "2026-01-01T00:00:00.000Z",
+      },
+      entries: [], materials: [], responsible: [], events: [], attendance: null,
+    };
+    const logoDataUrl =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const company = {
+      id: "company", name: "Empresa Teste", email: "empresa@example.test",
+      segment: "climatization" as const, logoDataUrl, status: "active" as const,
+    };
+    const pdf = createServiceOrderPdf(
+      report,
+      company,
+      { status: () => "Concluída", service: (value) => value },
+    );
+    const output = pdf.output();
+
+    expect(output).toContain("/Subtype /Image");
+    expect(pageContents(output).join("\n")).not.toContain("Empresa Teste");
   });
 });

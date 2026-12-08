@@ -36,8 +36,10 @@ export function createServiceOrderPdf(
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 12;
   doc.setFont("helvetica", "bold").setFontSize(11);
-  const companyLines = doc.splitTextToSize(company.name, pageWidth - 2 * margin) as string[];
-  const headerHeight = 19 + companyLines.length * 4.5;
+  const companyLines = company.logoDataUrl
+    ? []
+    : doc.splitTextToSize(company.name, pageWidth - 2 * margin) as string[];
+  const headerHeight = company.logoDataUrl ? 27 : 19 + companyLines.length * 4.5;
   const top = headerHeight + 5;
   const bottom = 16;
   let y = top;
@@ -118,7 +120,7 @@ export function createServiceOrderPdf(
 
   const { order, customer, attendance } = report;
   fields("Identificação do atendimento", [
-    ["Empresa", company.name],
+    ...(company.logoDataUrl ? [] : [["Empresa", company.name] as [string, string]]),
     ["E-mail da empresa", company.email],
     ["Número", order.number],
     ["Status", labels.status(order.status)],
@@ -232,21 +234,61 @@ export function createServiceOrderPdf(
   }
 
   const pages = doc.getNumberOfPages();
+  const logoFormat = company.logoDataUrl
+    ? imageFormat(company.logoDataUrl)
+    : null;
   for (let page = 1; page <= pages; page += 1) {
     doc.setPage(page);
     doc.setFillColor(30, 74, 83);
     doc.rect(0, 0, pageWidth, headerHeight, "F");
     doc.setTextColor(255, 255, 255).setFont("helvetica", "bold").setFontSize(11);
-    doc.text(companyLines, margin, 7);
+    if (company.logoDataUrl && logoFormat) {
+      const logoBoxWidth = 46;
+      const logoBoxHeight = 12;
+      const logo = doc.getImageProperties(company.logoDataUrl);
+      const scale = Math.min(
+        (logoBoxWidth - 4) / logo.width,
+        (logoBoxHeight - 4) / logo.height,
+      );
+      const logoWidth = logo.width * scale;
+      const logoHeight = logo.height * scale;
+      doc.setFillColor(255, 255, 255);
+      doc.rect(margin, 3, logoBoxWidth, logoBoxHeight, "F");
+      doc.addImage(
+        company.logoDataUrl,
+        logoFormat,
+        margin + (logoBoxWidth - logoWidth) / 2,
+        3 + (logoBoxHeight - logoHeight) / 2,
+        logoWidth,
+        logoHeight,
+      );
+    } else {
+      doc.text(companyLines, margin, 7);
+    }
     doc.setFont("helvetica", "normal").setFontSize(9);
-    doc.text("Relatório de Ordem de Serviço", margin, 10 + companyLines.length * 4.5);
-    doc.text(`${order.number} | ${labels.status(order.status)}`, margin, 15 + companyLines.length * 4.5);
+    const reportTitleY = company.logoDataUrl ? 19 : 10 + companyLines.length * 4.5;
+    doc.text("Relatório de Ordem de Serviço", margin, reportTitleY);
+    doc.text(`${order.number} | ${labels.status(order.status)}`, margin, reportTitleY + 5);
     doc.setDrawColor(219, 228, 230).line(margin, pageHeight - 11, pageWidth - margin, pageHeight - 11);
     doc.setTextColor(100, 114, 120).setFontSize(8);
     doc.text(`Relatório ${order.number}`, margin, pageHeight - 6);
     doc.text(`Página ${page} de ${pages}`, pageWidth - margin, pageHeight - 6, { align: "right" });
   }
   return doc;
+}
+
+function imageFormat(dataUrl: string) {
+  const mimeType = dataUrl.slice(5, dataUrl.indexOf(";"));
+  switch (mimeType) {
+    case "image/png":
+      return "PNG";
+    case "image/jpeg":
+      return "JPEG";
+    case "image/webp":
+      return "WEBP";
+    default:
+      throw new Error("Formato de logo não suportado no PDF.");
+  }
 }
 
 export function downloadServiceOrderPdf(
