@@ -83,6 +83,15 @@ export function createOperationalController(service: OperationalService) {
         orders: await service.listServiceOrders(getCompanyId(request)),
       });
     },
+    getServiceOrderReport: async (
+      request: Request,
+      response: Parameters<RequestHandler>[1],
+    ) => {
+      response.set("Cache-Control", "no-store");
+      response.json({
+        report: await service.getServiceOrderReport(getCompanyId(request), routeId(request, "orderId")),
+      });
+    },
     createServiceOrder: async (
       request: Request,
       response: Parameters<RequestHandler>[1],

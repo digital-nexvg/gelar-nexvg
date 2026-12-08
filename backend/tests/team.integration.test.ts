@@ -46,6 +46,36 @@ describe("team portal", () => {
     await rm(directory, { recursive: true, force: true });
   });
 
+  it("reports the latest recorded completion and handles legacy orders without an event", async () => {
+    const manager = managerAgents[0]!;
+    const customerId = (await manager.post("/api/v1/client/customers")
+      .send({ name: "Cliente teste" }).expect(201)).body.customer.id;
+    const companyId = companyIds[0]!;
+    const orderId = randomUUID();
+    await repository.createServiceOrder({
+      id: orderId, companyId, customerId, phone: "11999999999", serviceType: "repair",
+      equipment: "", address: "Rua teste", date: "2026-01-01", scheduledTime: null,
+      priority: "normal", problem: "", status: "completed", createdAt: "2026-01-01T10:00:00.000Z",
+    });
+    const completion = async () => (await manager.get("/api/v1/client/service-orders").expect(200))
+      .body.orders.find((order: { id: string }) => order.id === orderId).completedAt;
+    expect(await completion()).toBeNull();
+
+    const update = async (status: "open" | "completed", createdAt: string) =>
+      repository.updateServiceOrderStatus(companyId, orderId, status, {
+        id: randomUUID(), companyId, orderId, actorId: randomUUID(), actorType: "client",
+        actorName: "Gestor", kind: "status", previousStatus: null,
+        newStatus: status, note: null, createdAt,
+      });
+    await update("open", "2026-01-02T10:00:00.000Z");
+    await update("completed", "2026-01-03T10:00:00.000Z");
+    expect(await completion()).toBe("2026-01-03T10:00:00.000Z");
+    await update("open", "2026-01-04T10:00:00.000Z");
+    expect(await completion()).toBeNull();
+    await update("completed", "2026-01-05T10:00:00.000Z");
+    expect(await completion()).toBe("2026-01-05T10:00:00.000Z");
+  }, 30_000);
+
   it("isolates staff and assignments, enforces permissions, and audits changes", async () => {
     const manager = managerAgents[0]!;
     const otherManager = managerAgents[1]!;
@@ -261,6 +291,17 @@ describe("team portal", () => {
     expect(closed.closures).toMatchObject([{
       ...closure, employeeId, employeeName: "Técnico Um", description: input.description,
     }]);
+    const report = await manager.get(`/api/v1/client/service-orders/${orderId}/report`).expect(200);
+    expect(report.headers["cache-control"]).toBe("no-store");
+    expect(report.body.report).toMatchObject({
+      order: { id: orderId, status: "completed", completedAt: closed.closures[0].closedAt },
+      customer: { id: customerId },
+      responsible: [{ name: "Técnico Um", jobTitle: "Técnico" }],
+      attendance: { description: input.description, photos: [photo], closures: closed.closures },
+    });
+    expect(report.body.report.responsible[0]).not.toHaveProperty("passwordHash");
+    await otherManager.get(`/api/v1/client/service-orders/${orderId}/report`).expect(404);
+    await employee.get(`/api/v1/client/service-orders/${orderId}/report`).expect(401);
     expect((await manager.get(`/api/v1/client/team/orders/${orderId}/attendance`).expect(200)).body.attendance.closures)
       .toEqual(closed.closures);
     expect((await manager.get("/api/v1/client/service-orders").expect(200)).body.orders
@@ -270,8 +311,13 @@ describe("team portal", () => {
       expect.objectContaining({ kind: "note", note: "Atendimento salvo.", actorId: employeeId }),
       expect.objectContaining({ kind: "status", newStatus: "completed", actorId: employeeId }),
     ]));
+    const firstCompletion = events.find((event: { newStatus: string }) => event.newStatus === "completed");
+    expect((await manager.get("/api/v1/client/service-orders").expect(200)).body.orders
+      .find((order: { id: string }) => order.id === orderId).completedAt).toBe(firstCompletion.createdAt);
     await employee.put(url).send({ ...input, previousRevision: null }).expect(409);
     await manager.patch(`/api/v1/client/service-orders/${orderId}/status`).send({ status: "in_progress" }).expect(204);
+    expect((await manager.get("/api/v1/client/service-orders").expect(200)).body.orders
+      .find((order: { id: string }) => order.id === orderId).completedAt).toBeNull();
     const reopened = (await employee.put(url).send({
       ...input, description: "Atendimento reaberto", previousRevision: closed.revision,
     }).expect(200)).body.attendance;
@@ -282,6 +328,9 @@ describe("team portal", () => {
     expect(closedAgain.closures).toHaveLength(2);
     expect(closedAgain.closures[0]).toEqual(closed.closures[0]);
     expect(closedAgain.closures[1].description).toBe("Atendimento reaberto");
+    expect((await manager.get("/api/v1/client/service-orders").expect(200)).body.orders
+      .find((order: { id: string }) => order.id === orderId).completedAt)
+      .toBe(closedAgain.closures[1].closedAt);
 
     const cancelledOrder = await createOrder([employeeId]);
     const cancelledUrl = `/api/v1/team/orders/${cancelledOrder}/attendance`;

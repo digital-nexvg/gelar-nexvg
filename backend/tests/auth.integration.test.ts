@@ -430,6 +430,18 @@ describe("authentication and company access", () => {
     expect(financialEntry.body.entry.serviceOrderId).toBe(
       serviceOrder.body.order.id,
     );
+    const report = await clientAgent
+      .get(`/api/v1/client/service-orders/${serviceOrder.body.order.id}/report`)
+      .expect(200);
+    expect(report.headers["cache-control"]).toBe("no-store");
+    expect(report.body.report).toMatchObject({
+      order: { id: serviceOrder.body.order.id, serviceType: "window_film" },
+      customer: { id: createdCustomer.body.customer.id, vehiclePlate: "ABC1D23" },
+      entries: [{ id: financialEntry.body.entry.id, amount: 400 }],
+      materials: [{ itemName: "Película automotiva", unit: "meter", quantity: 2, unitCost: 10.5 }],
+      responsible: [],
+      attendance: null,
+    });
     const emptyCustomerServiceHistory = await clientAgent
       .get(`/api/v1/client/customers/${createdCustomer.body.customer.id}/service-history`)
       .expect(200);
@@ -477,6 +489,8 @@ describe("authentication and company access", () => {
       })
       .expect(201);
     expect(serviceWithoutOrder.body.entry.serviceOrderId).toBeNull();
+    expect((await clientAgent.get(`/api/v1/client/service-orders/${serviceOrder.body.order.id}/report`).expect(200))
+      .body.report.entries.map((entry: { id: string }) => entry.id)).toEqual([financialEntry.body.entry.id]);
     await clientAgent
       .patch(`/api/v1/client/financial-entries/${serviceWithoutOrder.body.entry.id}/status`)
       .send({ status: "paid" })
@@ -900,8 +914,17 @@ describe("authentication and company access", () => {
     expect(serviceOrderSchema.parse(legacyOrder).scheduledTime).toBeNull();
     expect((await northClient.get("/api/v1/client/service-orders").expect(200)).body.orders)
       .toEqual(expect.arrayContaining([
-        expect.objectContaining({ id: order.body.order.id, scheduledTime: "14:30", problem: "" }),
+        expect.objectContaining({ id: order.body.order.id, scheduledTime: "14:30", problem: "", completedAt: null }),
       ]));
+    await northClient.patch(`/api/v1/client/service-orders/${order.body.order.id}/status`)
+      .send({ status: "completed" }).expect(204);
+    const completionEvents = (await northClient.get(`/api/v1/client/team/orders/${order.body.order.id}/events`)
+      .expect(200)).body.events;
+    expect((await northClient.get("/api/v1/client/service-orders").expect(200)).body.orders
+      .find((item: { id: string }) => item.id === order.body.order.id).completedAt)
+      .toBe(completionEvents.find((event: { newStatus: string }) => event.newStatus === "completed").createdAt);
+    await northClient.patch(`/api/v1/client/service-orders/${order.body.order.id}/status`)
+      .send({ status: "open" }).expect(204);
     await southClient
       .post("/api/v1/client/service-orders")
       .send({

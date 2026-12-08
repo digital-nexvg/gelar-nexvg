@@ -15,10 +15,10 @@ import type {
   CreateServiceOrderMaterial,
   CustomerServiceHistory,
 } from "../domain/operations.js";
-import type { OperationalRepository } from "../repositories/OperationalRepository.js";
+import type { ApplicationRepository } from "../repositories/ApplicationRepository.js";
 
 export class OperationalService {
-  constructor(private readonly repository: OperationalRepository) {}
+  constructor(private readonly repository: ApplicationRepository) {}
 
   listCustomers(companyId: string) {
     return this.repository.listCustomers(companyId);
@@ -251,6 +251,54 @@ export class OperationalService {
       ...order,
       customerName: names.get(order.customerId) ?? "Cliente não encontrado",
     }));
+  }
+
+  async getServiceOrderReport(companyId: string, orderId: string) {
+    const order = await this.repository.findServiceOrder(companyId, orderId);
+    if (!order) {
+      throw new AppError(404, "SERVICE_ORDER_NOT_FOUND", "Ordem de serviço não encontrada.");
+    }
+
+    const [customer, entries, materials, inventory, employees, assignments, events, attendance] =
+      await Promise.all([
+        this.repository.findCustomer(companyId, order.customerId),
+        this.listFinancialEntries(companyId),
+        this.repository.listServiceOrderMaterials(companyId),
+        this.repository.listInventoryItems(companyId),
+        this.repository.listTeamEmployees(companyId),
+        this.repository.listTeamOrderAssignments(companyId, orderId),
+        this.repository.listTeamOrderEvents(companyId, orderId),
+        this.repository.getTeamAttendance(companyId, orderId),
+      ]);
+    if (!customer) {
+      throw new AppError(404, "CUSTOMER_NOT_FOUND", "Cliente da ordem não encontrado.");
+    }
+    const inventoryById = new Map(inventory.map((item) => [item.id, item]));
+    const assignedIds = new Set(assignments);
+    const completion = events
+      .filter((event) => event.kind === "status" && event.newStatus === "completed")
+      .reduce<string | null>((latest, event) =>
+        !latest || event.createdAt > latest ? event.createdAt : latest, null);
+    return {
+      order: {
+        ...order,
+        customerName: customer.name,
+        completedAt: order.status === "completed" ? completion : null,
+      },
+      customer,
+      entries: entries.filter((entry) => entry.serviceOrderId === orderId ||
+        (!entry.serviceOrderId && entry.serviceOrder === order.number && entry.customerId === order.customerId)),
+      materials: materials.filter((material) => material.serviceOrderId === orderId).map((material) => ({
+        ...material,
+        itemName: inventoryById.get(material.itemId)?.name ?? null,
+        unit: inventoryById.get(material.itemId)?.unit ?? null,
+      })),
+      responsible: employees
+        .filter((employee) => assignedIds.has(employee.id))
+        .map(({ name, jobTitle }) => ({ name, jobTitle })),
+      events,
+      attendance,
+    };
   }
 
   async createServiceOrder(

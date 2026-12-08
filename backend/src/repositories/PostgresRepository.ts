@@ -812,10 +812,17 @@ export class PostgresRepository implements ApplicationRepository {
 
   async listServiceOrders(companyId: string) {
     const pool = await this.tenantPool(companyId);
-    const result = await pool.query<ServiceOrderRow>(
-      "SELECT * FROM service_orders ORDER BY created_at DESC",
+    const result = await pool.query<ServiceOrderRow & { completed_at: Date | string | null }>(
+      `SELECT o.*, CASE WHEN o.status = 'completed' THEN (
+         SELECT MAX(e.created_at) FROM team_order_events e
+         WHERE e.order_id = o.id AND e.kind = 'status' AND e.new_status = 'completed'
+       ) END AS completed_at
+       FROM service_orders o ORDER BY o.created_at DESC`,
     );
-    return result.rows.map((row) => mapServiceOrder(row, companyId));
+    return result.rows.map((row) => ({
+      ...mapServiceOrder(row, companyId),
+      completedAt: row.completed_at ? toTimestamp(row.completed_at) : null,
+    }));
   }
 
   async findServiceOrder(companyId: string, orderId: string) {

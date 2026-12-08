@@ -1,4 +1,5 @@
 import { apiRequest, jsonBody } from "./api";
+import type { TeamAttendance, TeamOrderEvent } from "./teamApi";
 
 export type Customer = {
   id: string;
@@ -89,6 +90,25 @@ export type ServiceOrder = {
     | "completed"
     | "cancelled";
   createdAt: string;
+};
+
+export type ServiceOrderListItem = ServiceOrder & { completedAt: string | null };
+
+export type ServiceOrderReport = {
+  order: ServiceOrderListItem;
+  customer: Customer;
+  entries: FinanceEntry[];
+  materials: Array<{
+    id: string;
+    quantity: number;
+    unitCost: number;
+    date: string;
+    itemName: string | null;
+    unit: InventoryItem["unit"] | null;
+  }>;
+  responsible: Array<{ name: string; jobTitle: string }>;
+  events: TeamOrderEvent[];
+  attendance: TeamAttendance | null;
 };
 
 export type ServiceOrderInput = Omit<
@@ -235,10 +255,16 @@ export const operationsApi = {
     });
   },
   async getServiceOrders() {
-    const response = await apiRequest<{ orders: ServiceOrder[] }>(
+    const response = await apiRequest<{ orders: ServiceOrderListItem[] }>(
       "/client/service-orders",
     );
     return response.orders;
+  },
+  async getServiceOrderReport(id: string) {
+    const response = await apiRequest<{ report: ServiceOrderReport }>(
+      `/client/service-orders/${encodeURIComponent(id)}/report`,
+    );
+    return response.report;
   },
   async createServiceOrder(input: ServiceOrderInput) {
     const response = await apiRequest<{ order: ServiceOrder }>(

@@ -549,9 +549,21 @@ export class JsonIdentityRepository implements ApplicationRepository {
   }
 
   async listServiceOrders(companyId: string) {
-    return (await this.readStore()).serviceOrders
+    const store = await this.readStore();
+    const completedAtByOrder = new Map<string, string>();
+    for (const event of store.teamOrderEvents) {
+      if (event.companyId === companyId && event.kind === "status" && event.newStatus === "completed") {
+        const previous = completedAtByOrder.get(event.orderId);
+        if (!previous || event.createdAt > previous) completedAtByOrder.set(event.orderId, event.createdAt);
+      }
+    }
+    return store.serviceOrders
       .filter((order) => order.companyId === companyId)
-      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+      .map((order) => ({
+        ...order,
+        completedAt: order.status === "completed" ? completedAtByOrder.get(order.id) ?? null : null,
+      }));
   }
 
   async findServiceOrder(companyId: string, orderId: string) {

@@ -42,7 +42,7 @@ export interface OperationalRepository {
     customerId: string,
   ): Promise<CustomerServiceHistory[]>;
 
-  listServiceOrders(companyId: string): Promise<ServiceOrder[]>;
+  listServiceOrders(companyId: string): Promise<Array<ServiceOrder & { completedAt: string | null }>>;
   findServiceOrder(companyId: string, orderId: string): Promise<ServiceOrder | undefined>;
   createServiceOrder(
     order: Omit<ServiceOrder, "number">,

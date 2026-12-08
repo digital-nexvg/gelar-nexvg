@@ -8,6 +8,7 @@ import { ApiError, type CompanySessionUser } from "../../services/api";
 import {
   operationsApi,
   type ServiceOrder,
+  type ServiceOrderListItem,
 } from "../../services/operationsApi";
 
 const statusLabels: Record<ServiceOrder["status"], StatusValue> = {
@@ -121,13 +122,19 @@ export function ServiceOrdersPage() {
   const sessionUser = useOutletContext<CompanySessionUser>();
   const isAutomotive = sessionUser.company.segment === "automotive";
   const isAesthetics = sessionUser.company.segment === "aesthetics";
-  const [orders, setOrders] = useState<ServiceOrder[]>([]);
+  const isFieldOperation = !isAutomotive && !isAesthetics;
+  const [orders, setOrders] = useState<ServiceOrderListItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
   const [period, setPeriod] = useState<ServiceOrderPeriod>("all");
   const [customerSearch, setCustomerSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<ServiceOrder["status"] | "main">("main");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [today, setToday] = useState(() => new Date());
   const [detailRefreshing, setDetailRefreshing] = useState(false);
   const [detailError, setDetailError] = useState("");
   const [detailAttempt, setDetailAttempt] = useState(0);
@@ -154,6 +161,24 @@ export function ServiceOrdersPage() {
   }, []);
 
   useEffect(() => {
+    let timer: number;
+    function updateToday() {
+      const now = new Date();
+      setToday(now);
+      const midnight = new Date(now);
+      midnight.setHours(24, 0, 0, 0);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(updateToday, midnight.getTime() - now.getTime());
+    }
+    updateToday();
+    window.addEventListener("focus", updateToday);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", updateToday);
+    };
+  }, []);
+
+  useEffect(() => {
     if (selectedId !== null) {
       detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
@@ -171,7 +196,6 @@ export function ServiceOrdersPage() {
     return () => { active = false; };
   }, [selectedId, isAutomotive, isAesthetics, detailAttempt]);
 
-  const today = new Date();
   const todayKey = dateKey(today);
   const periodStart = period === "7days"
     ? dateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6))
@@ -184,7 +208,11 @@ export function ServiceOrdersPage() {
   const filteredOrders = orders.filter((order) =>
     (!periodStart || (order.date >= periodStart && order.date <= todayKey)) &&
     (!normalizedCustomerSearch ||
-      normalizeSearch(order.customerName).includes(normalizedCustomerSearch)),
+      normalizeSearch(order.customerName).includes(normalizedCustomerSearch)) &&
+    (!isFieldOperation || (statusFilter === "main"
+      ? order.status !== "completed" ||
+        (order.completedAt !== null && dateKey(new Date(order.completedAt)) === todayKey)
+      : order.status === statusFilter)),
   );
   const openCount = filteredOrders.filter(
     (order) => !["completed", "cancelled"].includes(order.status),
@@ -205,11 +233,16 @@ export function ServiceOrdersPage() {
     setError("");
     try {
       await operationsApi.updateServiceOrderStatus(selectedOrder.id, status);
-      setOrders((current) =>
-        current.map((order) =>
-          order.id === selectedOrder.id ? { ...order, status } : order,
-        ),
-      );
+      try {
+        setOrders(await operationsApi.getServiceOrders());
+      } catch (requestError) {
+        setOrders((current) =>
+          current.map((order) =>
+            order.id === selectedOrder.id ? { ...order, status, completedAt: null } : order,
+          ),
+        );
+        setError(`Status salvo, mas não foi possível atualizar a lista: ${getErrorMessage(requestError)}`);
+      }
     } catch (requestError) {
       setError(getErrorMessage(requestError));
     } finally {
@@ -227,11 +260,32 @@ export function ServiceOrdersPage() {
   }
 
   function selectOrder(orderId: string) {
-    if (saving) return;
+    if (saving || exporting) return;
     if (orderId !== selectedId) {
       setDetailRefreshing(!isAutomotive && !isAesthetics);
       setDetailError("");
+      setExportError("");
       setSelectedId(orderId);
+    }
+  }
+
+  async function exportPdf() {
+    if (!selectedOrder || exporting) return;
+    setExporting(true);
+    setExportError("");
+    try {
+      const [report, pdf] = await Promise.all([
+        operationsApi.getServiceOrderReport(selectedOrder.id),
+        import("../../services/serviceOrderPdf"),
+      ]);
+      pdf.downloadServiceOrderPdf(report, sessionUser.company, {
+        status: (status) => getStatusLabel(status, isAesthetics),
+        service: (serviceType) => getServiceLabel(serviceType, isAutomotive, isAesthetics),
+      });
+    } catch (requestError) {
+      setExportError(`Não foi possível exportar o PDF: ${getErrorMessage(requestError)}`);
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -296,37 +350,83 @@ export function ServiceOrdersPage() {
                 : "Selecione uma OS para consultar ou atualizar o status."}
             </p>
           </div>
-          <span className="panel__count">
-            {filteredOrders.length} {isAesthetics ? "procedimentos" : "ordens"}
-          </span>
+          <div className="service-orders-filter-actions">
+            <span className="panel__count">
+              {filteredOrders.length} {isAesthetics ? "procedimentos" : "ordens"}
+            </span>
+            <button
+              type="button"
+              className="service-orders-filter-toggle"
+              aria-expanded={filtersOpen}
+              aria-controls="service-orders-filter-options"
+              onClick={() => setFiltersOpen((open) => !open)}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                <path d="M4 5h16l-6.5 7.3V19l-3 1v-7.7L4 5Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+              </svg>
+              Filtros
+              {(period !== "all" || customerSearch.trim() || (isFieldOperation && statusFilter !== "main")) ? (
+                <span className="service-orders-filter-indicator">Ativos</span>
+              ) : null}
+            </button>
+          </div>
         </div>
         {error ? (
           <p className="module-request-error" role="alert">{error}</p>
         ) : null}
-        <div className="service-orders-filters">
-          <label>
-            Período da OS
-            <select
-              onChange={(event) => setPeriod(
-                serviceOrderPeriods.find((option) => option.value === event.target.value)?.value ?? "all",
-              )}
-              value={period}
-            >
-              {serviceOrderPeriods.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Cliente
-            <input
-              autoComplete="off"
-              onChange={(event) => setCustomerSearch(event.target.value)}
-              placeholder="Digite o nome do cliente"
-              type="search"
-              value={customerSearch}
-            />
-          </label>
+        <div id="service-orders-filter-options" hidden={!filtersOpen}>
+          <div className="service-orders-filters">
+            {isFieldOperation ? (
+              <label>
+                Status
+                <select
+                  disabled={saving || exporting}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (value === "main" || statusOptions.some((option) => option.value === value)) {
+                      const selected = statusOptions.find((option) => option.value === value);
+                      setStatusFilter(selected?.value ?? "main");
+                      setSelectedId(null);
+                    }
+                  }}
+                  value={statusFilter}
+                >
+                  <option value="main">Visão principal</option>
+                  {statusOptions.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <label>
+              Período da OS
+              <select
+                onChange={(event) => setPeriod(
+                  serviceOrderPeriods.find((option) => option.value === event.target.value)?.value ?? "all",
+                )}
+                value={period}
+              >
+                {serviceOrderPeriods.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Cliente
+              <input
+                autoComplete="off"
+                onChange={(event) => setCustomerSearch(event.target.value)}
+                placeholder="Digite o nome do cliente"
+                type="search"
+                value={customerSearch}
+              />
+            </label>
+          </div>
+          {isFieldOperation && statusFilter === "main" ? (
+            <p className="service-orders-filter-note">
+              Concluídas aparecem nesta visão apenas no dia da conclusão. Para consultar as anteriores, selecione o status Concluída.
+            </p>
+          ) : null}
         </div>
         <div className="table-scroll">
           <table className="data-table">
@@ -443,12 +543,22 @@ export function ServiceOrdersPage() {
               <button
                 type="button"
                 className="order-detail__close"
+                disabled={exporting || saving}
+                onClick={() => void exportPdf()}
+              >
+                {exporting ? "Gerando PDF..." : "Exportar PDF"}
+              </button>
+              <button
+                type="button"
+                className="order-detail__close"
+                disabled={exporting}
                 onClick={closeDetails}
               >
                 Voltar à listagem
               </button>
             </div>
           </div>
+          {exportError ? <p className="module-request-error" role="alert">{exportError}</p> : null}
           <div className="order-detail__summary">
             <div><span>Cliente</span><strong>{selectedOrder.customerName}</strong></div>
             {!isAesthetics ? (
@@ -498,7 +608,7 @@ export function ServiceOrdersPage() {
             <label className="order-status-control">
               <span>Atualizar status</span>
               <select
-                disabled={saving || detailRefreshing || Boolean(detailError)}
+                disabled={saving || exporting || detailRefreshing || Boolean(detailError)}
                 onChange={(event) => {
                   const status = statusOptions.find(
                     (option) => option.value === event.target.value,

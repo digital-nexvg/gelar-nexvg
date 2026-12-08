@@ -523,6 +523,31 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
       .send({ ...orderInput, employeeIds: [employeeId, secondEmployeeId] }).expect(201);
     expect(createdOrder.order).toMatchObject({ scheduledTime: "10:45", problem: "" });
     const orderId = createdOrder.order.id;
+    const report = await manager.get(`/api/v1/client/service-orders/${orderId}/report`).expect(200);
+    expect(report.body.report).toMatchObject({
+      order: { id: orderId },
+      customer: { id: customer.customer.id },
+      responsible: expect.arrayContaining([
+        { name: "Técnico de campo", jobTitle: "Técnico" },
+        { name: "Segundo técnico", jobTitle: "Técnico" },
+      ]),
+      materials: [],
+      entries: [],
+      attendance: null,
+    });
+    await otherManager.get(`/api/v1/client/service-orders/${orderId}/report`).expect(404);
+    expect((await manager.get("/api/v1/client/service-orders").expect(200)).body.orders
+      .find((order: { id: string }) => order.id === orderId).completedAt).toBeNull();
+    await manager.patch(`/api/v1/client/service-orders/${orderId}/status`)
+      .send({ status: "completed" }).expect(204);
+    const completionEvents = (await manager.get(`/api/v1/client/team/orders/${orderId}/events`).expect(200)).body.events;
+    expect((await manager.get("/api/v1/client/service-orders").expect(200)).body.orders
+      .find((order: { id: string }) => order.id === orderId).completedAt)
+      .toBe(completionEvents.find((event: { newStatus: string }) => event.newStatus === "completed").createdAt);
+    await manager.patch(`/api/v1/client/service-orders/${orderId}/status`)
+      .send({ status: "open" }).expect(204);
+    expect((await manager.get("/api/v1/client/service-orders").expect(200)).body.orders
+      .find((order: { id: string }) => order.id === orderId).completedAt).toBeNull();
     const assignments = await manager.get(`/api/v1/client/team/orders/${orderId}/assignments`).expect(200);
     expect(assignments.body.employeeIds).toHaveLength(2);
     expect(assignments.body.employeeIds).toEqual(expect.arrayContaining([employeeId, secondEmployeeId]));

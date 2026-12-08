@@ -58,6 +58,7 @@ export function createOperationalRouter(operationalService: OperationalService) 
   );
 
   router.get("/service-orders", controller.listServiceOrders);
+  router.get("/service-orders/:orderId/report", controller.getServiceOrderReport);
   router.post(
     "/service-orders",
     validateBody((request) => {

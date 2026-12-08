@@ -438,11 +438,62 @@
   font-weight: 600;
 }
 
+.service-orders-filter-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.service-orders-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.3rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--company-line);
+  border-radius: var(--radius-sm);
+  color: #1f4950;
+  background: var(--color-surface);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.service-orders-filter-toggle:hover,
+.service-orders-filter-toggle[aria-expanded="true"] {
+  background: #f0f7f7;
+}
+
+.service-orders-filter-toggle:focus-visible {
+  outline: 3px solid #65b9c1;
+  outline-offset: 2px;
+}
+
+.service-orders-filter-toggle svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.service-orders-filter-indicator {
+  color: #1f4950;
+  font-size: 0.65rem;
+}
+
 .service-orders-filters {
   display: grid;
-  grid-template-columns: minmax(12rem, 0.8fr) minmax(16rem, 1.2fr);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: 0.75rem;
   padding: 0 1.25rem 1rem;
+}
+
+.service-orders-filter-note {
+  margin: 0;
+  padding: 0 1.25rem 1rem;
+  color: var(--color-muted);
+  font-size: 0.75rem;
 }
 
 .service-orders-filters label {
@@ -794,6 +845,7 @@
 
 .order-detail__actions {
   display: flex;
+  flex-wrap: wrap;
   flex: 0 0 auto;
   align-items: center;
   gap: 0.65rem;
