@@ -1020,7 +1020,7 @@ export class PostgresRepository implements ApplicationRepository {
          WHERE a.order_id=o.id ORDER BY assigned.name, assigned.id
        ) AS responsible_names
        FROM service_orders o JOIN team_employees e ON e.id=$1 AND e.status='active'
-       WHERE e.view_all_orders OR EXISTS (
+       WHERE EXISTS (
          SELECT 1 FROM team_order_assignments a WHERE a.order_id=o.id AND a.employee_id=e.id
        ) ORDER BY o.created_at DESC`,
       [employeeId],
@@ -1036,9 +1036,9 @@ export class PostgresRepository implements ApplicationRepository {
       `SELECT o.id FROM service_orders o WHERE o.id=$1 AND
        ($2::uuid IS NULL OR EXISTS (
          SELECT 1 FROM team_employees e WHERE e.id=$2 AND e.status='active'
-         AND (e.view_all_orders OR EXISTS (
+         AND EXISTS (
            SELECT 1 FROM team_order_assignments a WHERE a.order_id=o.id AND a.employee_id=e.id
-         ))
+         )
        ))`,
       [orderId, employeeId ?? null],
     );
@@ -1057,9 +1057,9 @@ export class PostgresRepository implements ApplicationRepository {
        LEFT JOIN team_order_attendances t ON t.order_id=o.id
        WHERE o.id=$1 AND ($2::uuid IS NULL OR EXISTS (
          SELECT 1 FROM team_employees e WHERE e.id=$2 AND e.status='active'
-         AND (e.view_all_orders OR EXISTS (
+         AND EXISTS (
            SELECT 1 FROM team_order_assignments a WHERE a.order_id=o.id AND a.employee_id=e.id
-         ))
+         )
        ))`,
       [orderId, employeeId ?? null],
     );
@@ -1762,12 +1762,10 @@ async function lockTeamOrder(
     [sessionId, employeeId, now],
   );
   if (!session.rowCount) throw new AppError(401, "SESSION_INVALID", "Sessão inválida ou expirada.");
-  if (!employee.permissions.viewAllOrders) {
-    const assignment = await client.query(
-      "SELECT 1 FROM team_order_assignments WHERE order_id=$1 AND employee_id=$2", [orderId, employeeId],
-    );
-    if (!assignment.rowCount) throw new AppError(404, "SERVICE_ORDER_NOT_FOUND", "Ordem de serviço não encontrada.");
-  }
+  const assignment = await client.query(
+    "SELECT 1 FROM team_order_assignments WHERE order_id=$1 AND employee_id=$2", [orderId, employeeId],
+  );
+  if (!assignment.rowCount) throw new AppError(404, "SERVICE_ORDER_NOT_FOUND", "Ordem de serviço não encontrada.");
   return { order: mapServiceOrder(result.rows[0], companyId), employee };
 }
 

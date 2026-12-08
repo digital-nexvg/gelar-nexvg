@@ -163,9 +163,8 @@ export function TeamManagementPage() {
           )}
           <fieldset>
             <legend>Permissões</legend>
-            <p>Por padrão, o funcionário só visualiza as OS atribuídas.</p>
+            <p>O funcionário só acessa as OS atribuídas a ele.</p>
             {([
-              ["viewAllOrders", "Visualizar todas as ordens"],
               ["updateStatus", "Atualizar status das ordens acessíveis"],
               ["addNotes", "Registrar observações nas ordens acessíveis"],
             ] as const).map(([key, label]) => (

@@ -146,7 +146,15 @@ describe("team portal", () => {
       name: "Técnico Um", login: "tecnico", jobTitle: "Técnico", status: "active",
       permissions: { viewAllOrders: true, updateStatus: false, addNotes: false },
     }).expect(200);
-    expect((await employee.get("/api/v1/team/orders").expect(200)).body.orders).toHaveLength(2);
+    expect((await employee.get("/api/v1/team/orders").expect(200)).body.orders)
+      .toMatchObject([{ id: assignedOrder }]);
+    expect((await manager.get("/api/v1/client/team").expect(200)).body.employees
+      .find((item: { id: string }) => item.id === employeeId).permissions.viewAllOrders)
+      .toBe(false);
+    await employee.get(`/api/v1/team/orders/${unassignedOrder}/events`).expect(404);
+    await employee.get(`/api/v1/team/orders/${unassignedOrder}/attendance`).expect(404);
+    await employee.patch(`/api/v1/team/orders/${unassignedOrder}/status`)
+      .send({ status: "cancelled" }).expect(404);
     await employee.patch(`/api/v1/team/orders/${assignedOrder}/status`)
       .send({ status: "completed" }).expect(403);
     await employee.patch(`/api/v1/team/orders/${assignedOrder}/status`)

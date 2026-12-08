@@ -37,7 +37,9 @@ export class TeamService {
     const employee: TeamEmployee = {
       id: randomUUID(), companyId, name: input.name, login: input.login,
       jobTitle: input.jobTitle, passwordHash: await hashPassword(input.password),
-      status: "active", permissions: input.permissions, createdAt: new Date().toISOString(),
+      status: "active",
+      permissions: { ...input.permissions, viewAllOrders: false },
+      createdAt: new Date().toISOString(),
     };
     await this.repository.createTeamEmployee(employee);
     return safeEmployee(employee);
@@ -51,7 +53,11 @@ export class TeamService {
     await this.requireCompany(companyId);
     const employee = await this.repository.findTeamEmployee(companyId, employeeId);
     if (!employee) throw new AppError(404, "EMPLOYEE_NOT_FOUND", "Funcionário não encontrado.");
-    const updated = { ...employee, ...input };
+    const updated = {
+      ...employee,
+      ...input,
+      permissions: { ...input.permissions, viewAllOrders: false },
+    };
     await this.repository.updateTeamEmployee(updated);
     return safeEmployee(updated);
   }
@@ -158,7 +164,10 @@ export class TeamService {
 
 export function safeEmployee(employee: TeamEmployee) {
   const { passwordHash: _passwordHash, ...safe } = employee;
-  return safe;
+  return {
+    ...safe,
+    permissions: { ...employee.permissions, viewAllOrders: false },
+  };
 }
 
 function invalidCredentials() {

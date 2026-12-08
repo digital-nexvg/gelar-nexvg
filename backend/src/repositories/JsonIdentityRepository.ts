@@ -736,12 +736,12 @@ export class JsonIdentityRepository implements ApplicationRepository {
 
   async listTeamOrders(companyId: string, employeeId: string) {
     const store = await this.readStore();
-    const employee = activeTeamEmployee(store, companyId, employeeId);
+    activeTeamEmployee(store, companyId, employeeId);
     return store.serviceOrders.filter((order) =>
       order.companyId === companyId &&
-      (employee.permissions.viewAllOrders || store.teamAssignments.some((item) =>
+      store.teamAssignments.some((item) =>
         item.companyId === companyId && item.orderId === order.id && item.employeeId === employeeId,
-      )),
+      ),
     ).map((order) => {
       const assigned = new Set(store.teamAssignments
         .filter((item) => item.companyId === companyId && item.orderId === order.id)
@@ -1078,7 +1078,7 @@ function replaceTeamAssignments(
 
 function assertTeamOrderAccess(store: DataStore, companyId: string, orderId: string, employeeId: string) {
   const employee = activeTeamEmployee(store, companyId, employeeId);
-  if (!employee.permissions.viewAllOrders && !store.teamAssignments.some((item) =>
+  if (!store.teamAssignments.some((item) =>
     item.companyId === companyId && item.orderId === orderId && item.employeeId === employeeId,
   )) {
     throw new AppError(404, "SERVICE_ORDER_NOT_FOUND", "Ordem de serviço não encontrada.");
