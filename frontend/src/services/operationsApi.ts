@@ -74,25 +74,7 @@ export type ServiceOrder = {
   customerId: string;
   customerName: string;
   phone: string;
-  serviceType:
-    | "installation"
-    | "preventive"
-    | "corrective"
-    | "cleaning"
-    | "repair"
-    | "window_film"
-    | "windshield_replacement"
-    | "multimedia_installation"
-    | "alarm_lock_installation"
-    | "hitch_cover_installation"
-    | "power_window_installation"
-    | "other_automotive"
-    | "skin_cleansing"
-    | "facial_treatment"
-    | "body_treatment"
-    | "massage"
-    | "hair_removal"
-    | "other_aesthetic";
+  serviceType: string;
   equipment: string;
   address: string;
   date: string;

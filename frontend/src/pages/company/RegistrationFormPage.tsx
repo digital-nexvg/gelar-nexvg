@@ -191,17 +191,12 @@ const formDefinitions: Record<RegistrationFormType, FormDefinition> = {
       {
         name: "serviceType",
         label: "Tipo de serviço",
-        kind: "select",
+        kind: "input",
+        type: "text",
         required: true,
-        options: [
-          { value: "installation", label: "Instalação" },
-          { value: "preventive", label: "Manutenção preventiva" },
-          { value: "corrective", label: "Manutenção corretiva" },
-          { value: "cleaning", label: "Higienização" },
-          { value: "repair", label: "Reparo" },
-        ],
+        maxLength: 120,
+        placeholder: "Ex.: Instalação de ar-condicionado",
       },
-      { name: "equipment", label: "Equipamento", kind: "input", type: "text", required: true },
       { name: "address", label: "Endereço do atendimento", kind: "input", type: "text", required: true },
       { name: "date", label: "Data prevista", kind: "input", type: "date", required: true },
       { name: "scheduledTime", label: "Horário previsto (opcional)", kind: "input", type: "time" },
@@ -523,10 +518,12 @@ function getFormDefinition(
           if (field.name === "customerId") {
             return { ...field, label: "Cliente / veículo" };
           }
-          if (field.name === "serviceType" && field.kind === "select") {
+          if (field.name === "serviceType" && field.kind === "input") {
             return {
-              ...field,
+              name: field.name,
               label: "Serviço solicitado",
+              kind: "select",
+              required: field.required,
               options: [...automotiveServiceOptions],
             };
           }
@@ -1298,32 +1295,7 @@ async function submitRegistration(
       customerId: formValue(values, "customerId"),
       employeeIds: !isAutomotive && !isAesthetics ? employeeIds : undefined,
       phone: formValue(values, "phone") || undefined,
-      serviceType: choice(
-        values,
-        "serviceType",
-        isAutomotive
-          ? [
-              "window_film",
-              "windshield_replacement",
-              "multimedia_installation",
-              "alarm_lock_installation",
-              "hitch_cover_installation",
-              "power_window_installation",
-              "other_automotive",
-            ]
-          : isAesthetics
-            ? [
-                "skin_cleansing",
-                "facial_treatment",
-                "body_treatment",
-                "massage",
-                "hair_removal",
-                "other_aesthetic",
-              ]
-            : ["installation", "preventive", "corrective", "cleaning", "repair"],
-        "tipo de serviço",
-      ),
-      equipment: formValue(values, "equipment") || undefined,
+      serviceType: formValue(values, "serviceType"),
       address: formValue(values, "address") || undefined,
       date: formValue(values, "date") || undefined,
       scheduledTime: formValue(values, "scheduledTime") || undefined,

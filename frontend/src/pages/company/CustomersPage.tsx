@@ -18,7 +18,7 @@ const currency = new Intl.NumberFormat("pt-BR", {
   currency: "BRL",
 });
 
-const serviceLabels: Record<ServiceOrder["serviceType"], string> = {
+const serviceLabels: Partial<Record<ServiceOrder["serviceType"], string>> = {
   installation: "Instalação",
   preventive: "Manutenção preventiva",
   corrective: "Manutenção corretiva",
@@ -215,7 +215,7 @@ export function CustomersPage() {
                   <div className="customer-history-item__service">
                     <strong>
                       {record.serviceType
-                        ? serviceLabels[record.serviceType]
+                        ? serviceLabels[record.serviceType] ?? record.serviceType
                         : record.description}
                     </strong>
                     {record.serviceType ? (

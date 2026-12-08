@@ -19,7 +19,7 @@ const statusLabels: Record<ServiceOrder["status"], StatusValue> = {
   cancelled: "Cancelada",
 };
 
-const serviceLabels: Record<ServiceOrder["serviceType"], string> = {
+const serviceLabels: Partial<Record<ServiceOrder["serviceType"], string>> = {
   installation: "Instalação",
   preventive: "Manutenção preventiva",
   corrective: "Manutenção corretiva",
@@ -464,7 +464,7 @@ function getServiceLabel(
   return (
     (isAesthetics ? aestheticServiceLabels[serviceType] : undefined) ??
     (isAutomotive ? automotiveServiceLabels[serviceType] : undefined) ??
-    serviceLabels[serviceType]
+    serviceLabels[serviceType] ?? serviceType
   );
 }
 

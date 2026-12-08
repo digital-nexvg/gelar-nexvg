@@ -385,6 +385,12 @@ const tenantMigrations: Migration[] = [
        ADD COLUMN closures jsonb NOT NULL DEFAULT '[]'::jsonb`,
     ],
   },
+  {
+    version: "012_custom_service_order_types",
+    statements: [
+      "ALTER TABLE service_orders DROP CONSTRAINT service_orders_service_type_check",
+    ],
+  },
 ];
 
 export async function applyControlPlaneMigrations(pool: Pool) {
