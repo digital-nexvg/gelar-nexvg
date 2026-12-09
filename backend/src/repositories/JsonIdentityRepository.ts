@@ -563,13 +563,7 @@ export class JsonIdentityRepository implements ApplicationRepository {
 
   async listServiceOrders(companyId: string) {
     const store = await this.readStore();
-    const completedAtByOrder = new Map<string, string>();
-    for (const event of store.teamOrderEvents) {
-      if (event.companyId === companyId && event.kind === "status" && event.newStatus === "completed") {
-        const previous = completedAtByOrder.get(event.orderId);
-        if (!previous || event.createdAt > previous) completedAtByOrder.set(event.orderId, event.createdAt);
-      }
-    }
+    const completedAtByOrder = completionTimes(store, companyId);
     return store.serviceOrders
       .filter((order) => order.companyId === companyId)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
@@ -762,6 +756,7 @@ export class JsonIdentityRepository implements ApplicationRepository {
   async listTeamOrders(companyId: string, employeeId: string) {
     const store = await this.readStore();
     activeTeamEmployee(store, companyId, employeeId);
+    const completedAtByOrder = completionTimes(store, companyId);
     return store.serviceOrders.filter((order) =>
       order.companyId === companyId &&
       store.teamAssignments.some((item) =>
@@ -775,7 +770,10 @@ export class JsonIdentityRepository implements ApplicationRepository {
         .filter((item) => item.companyId === companyId && assigned.has(item.id))
         .map((item) => item.name)
         .sort((left, right) => left.localeCompare(right));
-      return { ...order, responsibleNames };
+      return {
+        ...order, responsibleNames,
+        completedAt: order.status === "completed" ? completedAtByOrder.get(order.id) ?? null : null,
+      };
     });
   }
 
@@ -1067,6 +1065,17 @@ export class JsonIdentityRepository implements ApplicationRepository {
       );
     }
   }
+}
+
+function completionTimes(store: DataStore, companyId: string) {
+  const completedAtByOrder = new Map<string, string>();
+  for (const event of store.teamOrderEvents) {
+    if (event.companyId === companyId && event.kind === "status" && event.newStatus === "completed") {
+      const previous = completedAtByOrder.get(event.orderId);
+      if (!previous || event.createdAt > previous) completedAtByOrder.set(event.orderId, event.createdAt);
+    }
+  }
+  return completedAtByOrder;
 }
 
 function activeTeamEmployee(store: DataStore, companyId: string, employeeId: string) {

@@ -6,7 +6,7 @@ import { TeamAttendance } from "../components/TeamAttendance";
 import { statusLabel, TeamEventList } from "../components/TeamOrderAssignment";
 import { ApiError } from "../services/api";
 import { teamApi, type TeamOrderEvent, type TeamServiceOrder, type TeamSession } from "../services/teamApi";
-import { formatDateTime, teamOrderTimeLabels } from "../services/teamOrderTimes";
+import { formatDateTime, isTeamHistoryOrder, teamOrderTimeLabels } from "../services/teamOrderTimes";
 import "../styles/team.css";
 
 export function TeamLoginPage() {
@@ -85,6 +85,7 @@ export function TeamPortalPage() {
   const [error, setError] = useState("");
   const [sessionExpired, setSessionExpired] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [now, setNow] = useState(() => new Date());
   const selectedOrder = orders.find((order) => order.id === selectedId);
   const query = normalizeSearch(search.trim());
   const matchingOrders = query ? orders.filter((order) =>
@@ -92,15 +93,32 @@ export function TeamPortalPage() {
       .some((value) => normalizeSearch(value).includes(query)),
   ) : orders;
   const pendingOrders = matchingOrders.filter((order) => !["completed", "cancelled"].includes(order.status));
-  const historyOrders = matchingOrders.filter((order) => ["completed", "cancelled"].includes(order.status));
+  const historyOrders = matchingOrders.filter((order) => isTeamHistoryOrder(order, now));
   const visibleOrders = section === "pending" ? pendingOrders : historyOrders;
   const selectedIsVisible = visibleOrders.some((order) => order.id === selectedId);
   const showingDetail = Boolean(selectedOrder && selectedIsVisible);
   const { startLabel, completionLabel } = teamOrderTimeLabels(
     events, selectedOrder?.status, eventsLoading, Boolean(eventsError),
   );
-  const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
+  useEffect(() => {
+    let timer: number;
+    function updateToday() {
+      const current = new Date();
+      setNow(current);
+      const midnight = new Date(current);
+      midnight.setHours(24, 0, 0, 0);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(updateToday, midnight.getTime() - current.getTime());
+    }
+    updateToday();
+    window.addEventListener("focus", updateToday);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", updateToday);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -397,9 +415,10 @@ export function TeamPortalPage() {
                 onBack={() => setView("details")}
                 onDirtyChange={setAttendanceDirty}
                 onCancelAttendance={session.employee.permissions.updateStatus ? cancelAttendance : undefined}
-                onSaved={(closed) => {
+                onSaved={(closed, attendance) => {
                   if (closed) {
-                    setOrders((current) => current.map((order) => order.id === selectedOrder.id ? { ...order, status: "completed" } : order));
+                    const completedAt = attendance.closures[attendance.closures.length - 1]?.closedAt ?? null;
+                    setOrders((current) => current.map((order) => order.id === selectedOrder.id ? { ...order, status: "completed", completedAt } : order));
                     setSection("history");
                     setView("details");
                     setEventsLoading(true);

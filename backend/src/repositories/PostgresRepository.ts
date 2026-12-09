@@ -1038,12 +1038,15 @@ export class PostgresRepository implements ApplicationRepository {
 
   async listTeamOrders(companyId: string, employeeId: string) {
     const pool = await this.tenantPool(companyId);
-    const result = await pool.query<ServiceOrderRow & { responsible_names: string[] }>(
+    const result = await pool.query<ServiceOrderRow & { responsible_names: string[]; completed_at: Date | string | null }>(
       `SELECT o.*, ARRAY(
          SELECT assigned.name FROM team_order_assignments a
          JOIN team_employees assigned ON assigned.id=a.employee_id
          WHERE a.order_id=o.id ORDER BY assigned.name, assigned.id
-       ) AS responsible_names
+       ) AS responsible_names, CASE WHEN o.status = 'completed' THEN (
+         SELECT MAX(e.created_at) FROM team_order_events e
+         WHERE e.order_id = o.id AND e.kind = 'status' AND e.new_status = 'completed'
+       ) END AS completed_at
        FROM service_orders o JOIN team_employees e ON e.id=$1 AND e.status='active'
        WHERE EXISTS (
          SELECT 1 FROM team_order_assignments a WHERE a.order_id=o.id AND a.employee_id=e.id
@@ -1052,6 +1055,7 @@ export class PostgresRepository implements ApplicationRepository {
     );
     return result.rows.map((row) => ({
       ...mapServiceOrder(row, companyId), responsibleNames: row.responsible_names,
+      completedAt: row.completed_at ? toTimestamp(row.completed_at) : null,
     }));
   }
 

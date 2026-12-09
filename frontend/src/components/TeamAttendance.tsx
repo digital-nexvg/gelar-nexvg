@@ -1,14 +1,14 @@
 import { useEffect, useState, type ChangeEvent } from "react";
 import { Button } from "./Button";
 import { SignatureDialog, SignatureDrawing } from "./SignatureDialog";
-import { teamApi, type AttendanceClosure, type AttendancePhoto, type Signature } from "../services/teamApi";
+import { teamApi, type AttendanceClosure, type AttendancePhoto, type Signature, type TeamAttendance as Attendance } from "../services/teamApi";
 
 type Props = {
   orderId: string;
   manager?: boolean;
   editable?: boolean;
   canClose?: boolean;
-  onSaved?: (closed: boolean) => void;
+  onSaved?: (closed: boolean, attendance: Attendance) => void;
   startLabel?: string;
   responsibleNames?: string[];
   onBack?: () => void;
@@ -123,7 +123,7 @@ export function TeamAttendance({
       setClosing(false);
       setConfirmCancel(false);
       setNotice(close ? "Atendimento salvo e OS encerrada." : "Atendimento salvo.");
-      onSaved?.(close);
+      onSaved?.(close, result.attendance);
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {

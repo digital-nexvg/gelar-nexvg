@@ -1,5 +1,11 @@
 import type { ServiceOrder } from "./operationsApi";
-import type { TeamOrderEvent } from "./teamApi";
+import type { TeamOrderEvent, TeamServiceOrder } from "./teamApi";
+
+export function isTeamHistoryOrder(order: Pick<TeamServiceOrder, "status" | "completedAt">, today: Date) {
+  return order.status === "cancelled" ||
+    (order.status === "completed" && order.completedAt !== null &&
+      new Date(order.completedAt).toDateString() === today.toDateString());
+}
 
 export function formatDateTime(value: string) {
   return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));

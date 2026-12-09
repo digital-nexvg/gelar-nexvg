@@ -541,11 +541,16 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
     await manager.patch(`/api/v1/client/service-orders/${orderId}/status`)
       .send({ status: "completed" }).expect(204);
     const completionEvents = (await manager.get(`/api/v1/client/team/orders/${orderId}/events`).expect(200)).body.events;
+    expect((await repository.listTeamOrders(teamCompanyIds[0]!, employeeId))
+      .find((order) => order.id === orderId)?.completedAt)
+      .toBe(completionEvents.find((event: { newStatus: string }) => event.newStatus === "completed").createdAt);
     expect((await manager.get("/api/v1/client/service-orders").expect(200)).body.orders
       .find((order: { id: string }) => order.id === orderId).completedAt)
       .toBe(completionEvents.find((event: { newStatus: string }) => event.newStatus === "completed").createdAt);
     await manager.patch(`/api/v1/client/service-orders/${orderId}/status`)
       .send({ status: "open" }).expect(204);
+    expect((await repository.listTeamOrders(teamCompanyIds[0]!, employeeId))
+      .find((order) => order.id === orderId)?.completedAt).toBeNull();
     expect((await manager.get("/api/v1/client/service-orders").expect(200)).body.orders
       .find((order: { id: string }) => order.id === orderId).completedAt).toBeNull();
     const assignments = await manager.get(`/api/v1/client/team/orders/${orderId}/assignments`).expect(200);

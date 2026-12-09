@@ -733,11 +733,58 @@
     display: grid;
   }
 
-  .team-signature-actions {
-    display: grid;
-  }
-
   .team-portal .team-form textarea {
     font-size: 1rem;
+  }
+}
+
+@media (max-width: 760px), (max-height: 500px) {
+  .team-signature-dialog[open] {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    flex-direction: column;
+    margin: 0;
+    padding: max(0.5rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-right))
+      max(0.5rem, env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left));
+    border-radius: 0;
+  }
+
+  .team-signature-dialog > p {
+    margin: 0.25rem 0;
+  }
+
+  .team-signature-pad {
+    min-height: 0;
+    max-width: none;
+    flex: 1 1 auto;
+    aspect-ratio: auto;
+    margin: 0.25rem 0;
+  }
+
+  .team-signature-actions {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  .team-signature-dialog[open] {
+    top: 0;
+    right: auto;
+    bottom: auto;
+    left: 100vw;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    padding: max(0.5rem, env(safe-area-inset-right)) max(0.5rem, env(safe-area-inset-bottom))
+      max(0.5rem, env(safe-area-inset-left)) max(0.5rem, env(safe-area-inset-top));
+    transform: rotate(90deg);
+    transform-origin: top left;
   }
 }

@@ -26,7 +26,7 @@ export interface TeamRepository {
     employeeIds: string[],
     event: TeamOrderEvent,
   ): Promise<void>;
-  listTeamOrders(companyId: string, employeeId: string): Promise<Array<ServiceOrder & { responsibleNames: string[] }>>;
+  listTeamOrders(companyId: string, employeeId: string): Promise<Array<ServiceOrder & { responsibleNames: string[]; completedAt: string | null }>>;
   listTeamOrderEvents(companyId: string, orderId: string, employeeId?: string): Promise<TeamOrderEvent[]>;
   getTeamAttendance(companyId: string, orderId: string, employeeId?: string): Promise<TeamAttendance | null>;
   saveTeamAttendance(

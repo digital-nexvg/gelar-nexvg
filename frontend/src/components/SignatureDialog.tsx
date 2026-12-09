@@ -30,10 +30,15 @@ export function SignatureDialog({ initial, onSave, onCancel }: {
   }, []);
 
   function point(event: PointerEvent<SVGSVGElement>) {
-    const bounds = event.currentTarget.getBoundingClientRect();
+    const matrix = event.currentTarget.getScreenCTM();
+    if (!matrix) {
+      setError("Não foi possível registrar a assinatura. Tente novamente.");
+      return null;
+    }
+    const position = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
     return {
-      x: Math.round(Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width)) * 10000) / 10000,
-      y: Math.round(Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height)) * 10000) / 10000,
+      x: Math.round(Math.min(1, Math.max(0, position.x / 600)) * 10000) / 10000,
+      y: Math.round(Math.min(1, Math.max(0, position.y / 240)) * 10000) / 10000,
     };
   }
 
@@ -41,9 +46,11 @@ export function SignatureDialog({ initial, onSave, onCancel }: {
     if (pointer.current !== null || strokesRef.current.length >= 128 ||
       strokesRef.current.reduce((total, stroke) => total + stroke.length, 0) >= 5000) return;
     event.preventDefault();
+    const first = point(event);
+    if (!first) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     pointer.current = event.pointerId;
-    strokesRef.current = [...strokesRef.current, [point(event)]];
+    strokesRef.current = [...strokesRef.current, [first]];
     setStrokes(strokesRef.current);
     setError("");
   }
@@ -55,6 +62,7 @@ export function SignatureDialog({ initial, onSave, onCancel }: {
     const last = current[current.length - 1];
     if (!last || last.length >= 500 || current.reduce((total, stroke) => total + stroke.length, 0) >= 5000) return;
     const next = point(event);
+    if (!next) return;
     if (next.x === last[last.length - 1]?.x && next.y === last[last.length - 1]?.y) return;
     strokesRef.current = [...current.slice(0, -1), [...last, next]];
     setStrokes(strokesRef.current);
@@ -88,7 +96,7 @@ export function SignatureDialog({ initial, onSave, onCancel }: {
       onCancel={(event) => { event.preventDefault(); onCancel(); }}>
       <h2 id="signature-title">Assinatura do cliente</h2>
       <p>Peça ao cliente para assinar no quadro com o dedo ou com uma caneta.</p>
-      <svg aria-label="Área para assinatura" className="team-signature-pad" role="img" viewBox="0 0 600 240"
+      <svg aria-label="Área para assinatura" className="team-signature-pad" role="img" viewBox="0 0 600 240" preserveAspectRatio="none"
         onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}>
         {strokes.map((stroke, index) => (
           <polyline key={index} points={stroke.map((item) => `${item.x * 600},${item.y * 240}`).join(" ")}

@@ -1,5 +1,5 @@
 import { apiRequest, jsonBody } from "./api";
-import type { ServiceOrder } from "./operationsApi";
+import type { ServiceOrder, ServiceOrderListItem } from "./operationsApi";
 
 export type TeamPermissions = {
   viewAllOrders: boolean;
@@ -34,7 +34,7 @@ export type TeamSession = {
   company: { id: string; name: string };
 };
 
-export type TeamServiceOrder = ServiceOrder & { responsibleNames: string[] };
+export type TeamServiceOrder = ServiceOrderListItem & { responsibleNames: string[] };
 
 export type AttendancePhoto = {
   id: string;
