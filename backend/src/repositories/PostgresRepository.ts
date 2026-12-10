@@ -1149,6 +1149,86 @@ export class PostgresRepository implements ApplicationRepository {
     });
   }
 
+  async saveManagedTeamAttendance(
+    attendance: Omit<TeamAttendance, "closures">,
+    previousRevision: string | null,
+    actor: { id: string; login: string },
+    closure: AttendanceClosureInput | null,
+    eventId: string,
+    statusEventId: string,
+    now: string,
+  ) {
+    const { companyId, orderId } = attendance;
+    const pool = await this.tenantPool(companyId);
+    return withTransaction(pool, async (client) => {
+      const orderResult = await client.query<{ status: ServiceOrder["status"] }>(
+        "SELECT status FROM service_orders WHERE id=$1 FOR UPDATE",
+        [orderId],
+      );
+      const order = orderResult.rows[0];
+      if (!order) throw new AppError(404, "SERVICE_ORDER_NOT_FOUND", "Ordem de serviço não encontrada.");
+      if (order.status === "completed" || order.status === "cancelled") {
+        throw new AppError(409, "INVALID_STATUS_TRANSITION", "Não é possível registrar atendimento em uma OS encerrada.");
+      }
+      const current = await client.query<{ revision: string; closures: TeamAttendance["closures"] }>(
+        "SELECT revision, closures FROM team_order_attendances WHERE order_id=$1",
+        [orderId],
+      );
+      if ((current.rows[0]?.revision ?? null) !== previousRevision) {
+        throw new ConflictError("O atendimento foi alterado por outra pessoa. Atualize a página antes de salvar.");
+      }
+      const closures = current.rows[0]?.closures ?? [];
+      const updated: TeamAttendance = {
+        ...attendance,
+        closures: closure ? [...closures, {
+          ...closure,
+          id: statusEventId,
+          description: attendance.description,
+          employeeId: actor.id,
+          employeeName: actor.login,
+          closedAt: now,
+        }] : closures,
+      };
+      await client.query(
+        `INSERT INTO team_order_attendances (order_id, description, photos, revision, closures)
+         VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (order_id) DO UPDATE SET description=EXCLUDED.description,
+         photos=EXCLUDED.photos, revision=EXCLUDED.revision, closures=EXCLUDED.closures`,
+        [orderId, attendance.description, JSON.stringify(attendance.photos), attendance.revision, JSON.stringify(updated.closures)],
+      );
+      await insertTeamEvent(client, {
+        id: eventId,
+        companyId,
+        orderId,
+        actorId: actor.id,
+        actorType: "client",
+        actorName: actor.login,
+        kind: "note",
+        previousStatus: null,
+        newStatus: null,
+        note: "Atendimento salvo pela operação.",
+        createdAt: now,
+      });
+      if (closure) {
+        await client.query("UPDATE service_orders SET status='completed' WHERE id=$1", [orderId]);
+        await insertTeamEvent(client, {
+          id: statusEventId,
+          companyId,
+          orderId,
+          actorId: actor.id,
+          actorType: "client",
+          actorName: actor.login,
+          kind: "status",
+          previousStatus: order.status,
+          newStatus: "completed",
+          note: null,
+          createdAt: now,
+        });
+      }
+      return updated;
+    });
+  }
+
   async updateTeamOrder(
     companyId: string,
     employeeId: string,
@@ -1166,7 +1246,7 @@ export class PostgresRepository implements ApplicationRepository {
         throw new AppError(403, "PERMISSION_DENIED", "Você não possui permissão para esta ação.");
       }
       if (isStatus && action.status === "completed") {
-        throw new AppError(409, "ATTENDANCE_REQUIRED", "Para encerrar a OS, salve o atendimento com causa, solução e assinatura.");
+        throw new AppError(409, "ATTENDANCE_REQUIRED", "Para encerrar a OS, salve o atendimento e colete a assinatura do cliente.");
       }
       if (isStatus && !isTeamStatusTransition(order.status, action.status)) {
         throw new AppError(409, "INVALID_STATUS_TRANSITION", "Não é possível realizar esta alteração de status.");
@@ -1643,6 +1723,7 @@ type ServiceOrderRow = TenantRow & {
   date: Date | string;
   scheduled_time: string | null;
   priority: string;
+  warranty_days: ServiceOrder["warrantyDays"];
   problem: string;
   status: string;
 };
@@ -1915,6 +1996,7 @@ function mapServiceOrder(row: ServiceOrderRow, companyId: string): ServiceOrder 
     date: toDateKey(row.date),
     scheduledTime: row.scheduled_time === null ? null : row.scheduled_time.slice(0, 5),
     priority: row.priority as ServiceOrder["priority"],
+    warrantyDays: row.warranty_days,
     problem: row.problem,
     status: row.status as ServiceOrder["status"],
     createdAt: toTimestamp(row.created_at),
@@ -2123,8 +2205,8 @@ async function insertServiceOrder(
   await executor.query(
     `INSERT INTO service_orders (
       id, number, customer_id, phone, service_type, equipment, address, date,
-      priority, problem, status, created_at, scheduled_time
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      priority, problem, status, created_at, scheduled_time, warranty_days
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
     ${ignoreConflict ? "ON CONFLICT (id) DO NOTHING" : ""}`,
     [
       order.id,
@@ -2140,6 +2222,7 @@ async function insertServiceOrder(
       order.status,
       order.createdAt,
       order.scheduledTime,
+      order.warrantyDays,
     ],
   );
 }

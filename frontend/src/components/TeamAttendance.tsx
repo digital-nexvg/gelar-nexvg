@@ -1,7 +1,7 @@
 import { useEffect, useState, type ChangeEvent } from "react";
 import { Button } from "./Button";
 import { SignatureDialog, SignatureDrawing } from "./SignatureDialog";
-import { teamApi, type AttendanceClosure, type AttendancePhoto, type Signature, type TeamAttendance as Attendance } from "../services/teamApi";
+import { teamApi, type AttendanceClosure, type AttendancePhoto, type Signature, type TeamAttendance as Attendance, type TeamAttendanceInput } from "../services/teamApi";
 
 type Props = {
   orderId: string;
@@ -25,8 +25,6 @@ export function TeamAttendance({
   const [revision, setRevision] = useState<string | null>(null);
   const [closures, setClosures] = useState<AttendanceClosure[]>([]);
   const [closing, setClosing] = useState(false);
-  const [cause, setCause] = useState("");
-  const [solution, setSolution] = useState("");
   const [signature, setSignature] = useState<Signature>([]);
   const [signatureOpen, setSignatureOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -39,7 +37,7 @@ export function TeamAttendance({
   const [savedSnapshot, setSavedSnapshot] = useState("");
   const [confirmBack, setConfirmBack] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const dirty = loaded && (snapshot(description, photos) !== savedSnapshot || Boolean(cause || solution || signature.length));
+  const dirty = loaded && (snapshot(description, photos) !== savedSnapshot || Boolean(signature.length));
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -103,8 +101,8 @@ export function TeamAttendance({
       setError("Informe a descrição do que foi feito.");
       return;
     }
-    if (close && (!cause.trim() || !solution.trim() || signature.length === 0)) {
-      setError("Preencha causa e solução e colete a assinatura do cliente.");
+    if (close && signature.length === 0) {
+      setError("Colete a assinatura do cliente.");
       return;
     }
     setSaving(true);
@@ -112,9 +110,12 @@ export function TeamAttendance({
     setNotice("");
     try {
       const base = { description, photos, previousRevision: revision };
-      const result = await teamApi.saveAttendance(orderId, close
-        ? { ...base, close: true, closure: { cause, solution, signature } }
-        : { ...base, close: false });
+      const input: TeamAttendanceInput = close
+        ? { ...base, close: true, closure: { signature } }
+        : { ...base, close: false };
+      const result = manager
+        ? await teamApi.saveManagementAttendance(orderId, input)
+        : await teamApi.saveAttendance(orderId, input);
       setDescription(result.attendance.description);
       setPhotos(result.attendance.photos);
       setRevision(result.attendance.revision);
@@ -219,20 +220,10 @@ export function TeamAttendance({
               <div className="team-form team-closure">
                 <h3>Encerrar ordem de serviço</h3>
                 {error ? <p className="module-request-error" role="alert">{error}</p> : null}
-                <label>Causa
-                  <textarea disabled={saving} maxLength={2000} onChange={(event) => { setCause(event.target.value); setSignature([]); }} required rows={3} value={cause} />
-                </label>
-                <label>Solução
-                  <textarea disabled={saving} maxLength={2000} onChange={(event) => { setSolution(event.target.value); setSignature([]); }} required rows={3} value={solution} />
-                </label>
                 <div>
                   <strong>Assinatura do cliente</strong>
                   {signature.length ? <SignatureDrawing className="team-signature-preview" signature={signature} /> : <p>Ainda não coletada.</p>}
                   <Button disabled={saving} type="button" variant="secondary" onClick={() => {
-                    if (!cause.trim() || !solution.trim()) {
-                      setError("Preencha causa e solução antes de coletar a assinatura.");
-                      return;
-                    }
                     setError("");
                     setSignatureOpen(true);
                   }}>{signature.length ? "Refazer assinatura" : "Coletar assinatura"}</Button>
@@ -261,8 +252,8 @@ export function TeamAttendance({
             <article key={closure.id}>
               <p><strong>Registrado por:</strong> {closure.employeeName} · {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(closure.closedAt))}</p>
               <p><strong>Atendimento:</strong> {closure.description}</p>
-              <p><strong>Causa:</strong> {closure.cause}</p>
-              <p><strong>Solução:</strong> {closure.solution}</p>
+              {manager && closure.cause ? <p><strong>Causa:</strong> {closure.cause}</p> : null}
+              {manager && closure.solution ? <p><strong>Solução:</strong> {closure.solution}</p> : null}
               <strong>Assinatura do cliente</strong>
               <SignatureDrawing className="team-signature-preview" signature={closure.signature} />
             </article>

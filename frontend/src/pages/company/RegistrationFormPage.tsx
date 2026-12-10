@@ -63,6 +63,8 @@ type FormDefinition = {
   fields: FormField[];
 };
 
+const warrantyPeriods = [30, 90, 180, 360] as const;
+
 const automotiveServiceOptions = [
   { value: "window_film", label: "Aplicação de insulfilm" },
   { value: "windshield_replacement", label: "Troca de para-brisa ou vidro" },
@@ -210,6 +212,15 @@ const formDefinitions: Record<RegistrationFormType, FormDefinition> = {
           { value: "high", label: "Alta" },
           { value: "urgent", label: "Urgente" },
         ],
+      },
+      {
+        name: "warrantyDays",
+        label: "Garantia (opcional)",
+        kind: "select",
+        options: warrantyPeriods.map((days) => ({
+          value: String(days),
+          label: `${days} dias`,
+        })),
       },
       {
         name: "problem",
@@ -1291,6 +1302,10 @@ async function submitRegistration(
   }
 
   if (formType === "serviceOrder") {
+    const warrantyDays =
+      warrantyPeriods.find(
+        (days) => String(days) === formValue(values, "warrantyDays"),
+      ) ?? null;
     await operationsApi.createServiceOrder({
       customerId: formValue(values, "customerId"),
       employeeIds: !isAutomotive && !isAesthetics ? employeeIds : undefined,
@@ -1299,6 +1314,7 @@ async function submitRegistration(
       address: formValue(values, "address") || undefined,
       date: formValue(values, "date") || undefined,
       scheduledTime: formValue(values, "scheduledTime") || undefined,
+      warrantyDays,
       priority: isAesthetics
         ? "normal"
         : choice(

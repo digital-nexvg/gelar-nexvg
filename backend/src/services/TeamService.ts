@@ -160,6 +160,33 @@ export class TeamService {
       randomUUID(), randomUUID(), new Date().toISOString(),
     );
   }
+
+  async saveManagementAttendance(
+    companyId: string,
+    orderId: string,
+    actor: { id: string; login: string },
+    input: Pick<TeamAttendance, "description" | "photos"> & {
+      previousRevision: string | null;
+      closure: AttendanceClosureInput | null;
+    },
+  ) {
+    const attendance: Omit<TeamAttendance, "closures"> = {
+      companyId,
+      orderId,
+      description: input.description,
+      photos: input.photos,
+      revision: randomUUID(),
+    };
+    return this.repository.saveManagedTeamAttendance(
+      attendance,
+      input.previousRevision,
+      actor,
+      input.closure,
+      randomUUID(),
+      randomUUID(),
+      new Date().toISOString(),
+    );
+  }
 }
 
 export function safeEmployee(employee: TeamEmployee) {

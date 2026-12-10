@@ -81,6 +81,7 @@ export type ServiceOrder = {
   date: string;
   scheduledTime: string | null;
   priority: "normal" | "high" | "urgent";
+  warrantyDays: 30 | 90 | 180 | 360 | null;
   problem: string;
   status:
     | "open"

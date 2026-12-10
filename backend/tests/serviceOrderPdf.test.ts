@@ -63,6 +63,7 @@ describe("service order PDF", () => {
 
     expect(pdf.getNumberOfPages()).toBeGreaterThan(1);
     const contents = pageContents(pdf.output()).join("\n");
+    expect(contents).not.toContain("Atendimento registrado");
     for (const text of [
       "Empresa Teste", "OS-0042", "Cliente Teste", "Falha relatada", "Servico realizado",
       "Filtro teste", "Servico teste", "Tecnico Teste", "Etapa 60", "Filtro trocado",

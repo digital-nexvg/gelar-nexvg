@@ -129,6 +129,7 @@ export function createServiceOrderPdf(
     ["Data prevista", `${date(order.date)}${order.scheduledTime ? ` às ${order.scheduledTime}` : ""}`],
     ["Tipo de serviço", labels.service(order.serviceType)],
     ["Prioridade", { normal: "Normal", high: "Alta", urgent: "Urgente" }[order.priority]],
+    ["Garantia", order.warrantyDays ? `${order.warrantyDays} dias` : null],
   ]);
   fields("Dados do cliente", [
     ["Nome", customer.name],
@@ -149,7 +150,6 @@ export function createServiceOrderPdf(
     ["Cor", customer.vehicleColor],
   ]);
   fields("Problema ou solicitação", [["Descrição", order.problem]]);
-  fields("Atendimento registrado", [["Descrição do serviço", attendance?.description]]);
   table("Responsáveis atribuídos", ["Nome", "Função"], report.responsible.map((person) => [person.name, person.jobTitle]));
   table("Etapas e histórico", ["Data e hora", "Responsável", "Registro"], report.events.map((event) => [
     formatDateTime(event.createdAt),

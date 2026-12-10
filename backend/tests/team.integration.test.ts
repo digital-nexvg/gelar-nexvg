@@ -90,6 +90,55 @@ describe("team portal", () => {
     expect(await completion()).toBe("2026-01-05T10:00:00.000Z");
   }, 30_000);
 
+  it("allows company operations to record attendance and close an unassigned order", async () => {
+    const manager = managerAgents[0]!;
+    const customerId = (await manager.post("/api/v1/client/customers")
+      .send({ name: "Cliente operação" }).expect(201)).body.customer.id;
+    const orderId = (await manager.post("/api/v1/client/service-orders").send({
+      customerId,
+      phone: "11999999999",
+      serviceType: "repair",
+      address: "Rua teste",
+      date: "2026-01-01",
+      priority: "normal",
+    }).expect(201)).body.order.id;
+    const signature = [[{ x: 0.1, y: 0.2 }, { x: 0.5, y: 0.7 }]];
+
+    await request(app).put(`/api/v1/client/team/orders/${orderId}/attendance`)
+      .send({
+        description: "Serviço concluído pela operação",
+        photos: [],
+        previousRevision: null,
+        close: true,
+        closure: { signature },
+      }).expect(401);
+    const response = await manager.put(`/api/v1/client/team/orders/${orderId}/attendance`)
+      .send({
+        description: "Serviço concluído pela operação",
+        photos: [],
+        previousRevision: null,
+        close: true,
+        closure: { signature },
+      }).expect(200);
+
+    expect(response.body.attendance).toMatchObject({
+      description: "Serviço concluído pela operação",
+      closures: [{
+        cause: "",
+        solution: "",
+        signature,
+        employeeName: "manager0",
+        description: "Serviço concluído pela operação",
+      }],
+    });
+    expect((await manager.get("/api/v1/client/service-orders").expect(200))
+      .body.orders.find((order: { id: string }) => order.id === orderId).status).toBe("completed");
+    const events = (await manager.get(`/api/v1/client/team/orders/${orderId}/events`).expect(200)).body.events;
+    expect(events).toEqual(expect.arrayContaining([
+      expect.objectContaining({ actorType: "client", actorName: "manager0", newStatus: "completed" }),
+    ]));
+  }, 30_000);
+
   it("isolates staff and assignments, enforces permissions, and audits changes", async () => {
     const manager = managerAgents[0]!;
     const otherManager = managerAgents[1]!;
@@ -261,7 +310,6 @@ describe("team portal", () => {
     };
     const input = { description: "Peça trocada", photos: [photo], previousRevision: null, close: false };
     const closure = {
-      cause: "Filtro obstruído", solution: "Filtro substituído",
       signature: [[{ x: 0.1, y: 0.2 }, { x: 0.5, y: 0.7 }]],
     };
     await employee.put(url).send(input).expect(409);
@@ -288,7 +336,6 @@ describe("team portal", () => {
       ...input, description: "Peça e filtro trocados", photos: [], previousRevision: saved.revision,
     }).expect(200)).body.attendance;
     await employee.put(url).send({ ...input, previousRevision: edited.revision, close: true }).expect(400);
-    await employee.put(url).send({ ...input, previousRevision: edited.revision, close: true, closure: { ...closure, cause: " " } }).expect(400);
     await employee.put(url).send({ ...input, previousRevision: edited.revision, close: true, closure: { ...closure, signature: [] } }).expect(400);
     await employee.put(url).send({ ...input, previousRevision: edited.revision, close: true, closure: { ...closure, signature: [[{ x: 0.2, y: 0.2 }, { x: 0.2, y: 0.2 }]] } }).expect(400);
     await employee.put(url).send({ ...input, previousRevision: saved.revision, close: true, closure }).expect(409);
@@ -306,7 +353,7 @@ describe("team portal", () => {
     }).expect(200);
     const closed = (await employee.put(url).send({ ...input, previousRevision: edited.revision, close: true, closure }).expect(200)).body.attendance;
     expect(closed.closures).toMatchObject([{
-      ...closure, employeeId, employeeName: "Técnico Um", description: input.description,
+      ...closure, cause: "", solution: "", employeeId, employeeName: "Técnico Um", description: input.description,
     }]);
     const report = await manager.get(`/api/v1/client/service-orders/${orderId}/report`).expect(200);
     expect(report.headers["cache-control"]).toBe("no-store");

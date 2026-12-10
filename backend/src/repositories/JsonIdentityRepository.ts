@@ -842,6 +842,74 @@ export class JsonIdentityRepository implements ApplicationRepository {
     });
   }
 
+  async saveManagedTeamAttendance(
+    attendance: Omit<TeamAttendance, "closures">,
+    previousRevision: string | null,
+    actor: { id: string; login: string },
+    closure: AttendanceClosureInput | null,
+    eventId: string,
+    statusEventId: string,
+    now: string,
+  ) {
+    return this.mutate((store) => {
+      const { companyId, orderId } = attendance;
+      const order = assertTeamOrderExists(store, companyId, orderId);
+      if (order.status === "completed" || order.status === "cancelled") {
+        throw new AppError(409, "INVALID_STATUS_TRANSITION", "Não é possível registrar atendimento em uma OS encerrada.");
+      }
+      const index = store.teamAttendances.findIndex(
+        (item) => item.companyId === companyId && item.orderId === orderId,
+      );
+      if ((index < 0 ? null : store.teamAttendances[index]!.revision) !== previousRevision) {
+        throw new ConflictError("O atendimento foi alterado por outra pessoa. Atualize a página antes de salvar.");
+      }
+      const closures = index < 0 ? [] : store.teamAttendances[index]!.closures;
+      const updated: TeamAttendance = {
+        ...attendance,
+        closures: closure ? [...closures, {
+          ...closure,
+          id: statusEventId,
+          description: attendance.description,
+          employeeId: actor.id,
+          employeeName: actor.login,
+          closedAt: now,
+        }] : closures,
+      };
+      if (index < 0) store.teamAttendances.push(updated);
+      else store.teamAttendances[index] = updated;
+      store.teamOrderEvents.push({
+        id: eventId,
+        companyId,
+        orderId,
+        actorId: actor.id,
+        actorType: "client",
+        actorName: actor.login,
+        kind: "note",
+        previousStatus: null,
+        newStatus: null,
+        note: "Atendimento salvo pela operação.",
+        createdAt: now,
+      });
+      if (closure) {
+        store.teamOrderEvents.push({
+          id: statusEventId,
+          companyId,
+          orderId,
+          actorId: actor.id,
+          actorType: "client",
+          actorName: actor.login,
+          kind: "status",
+          previousStatus: order.status,
+          newStatus: "completed",
+          note: null,
+          createdAt: now,
+        });
+        order.status = "completed";
+      }
+      return updated;
+    });
+  }
+
   async updateTeamOrder(
     companyId: string,
     employeeId: string,
@@ -865,7 +933,7 @@ export class JsonIdentityRepository implements ApplicationRepository {
         throw new AppError(403, "PERMISSION_DENIED", "Você não possui permissão para esta ação.");
       }
       if (isStatus && action.status === "completed") {
-        throw new AppError(409, "ATTENDANCE_REQUIRED", "Para encerrar a OS, salve o atendimento com causa, solução e assinatura.");
+        throw new AppError(409, "ATTENDANCE_REQUIRED", "Para encerrar a OS, salve o atendimento e colete a assinatura do cliente.");
       }
       if (isStatus && !isTeamStatusTransition(order.status, action.status)) {
         throw new AppError(409, "INVALID_STATUS_TRANSITION", "Não é possível realizar esta alteração de status.");

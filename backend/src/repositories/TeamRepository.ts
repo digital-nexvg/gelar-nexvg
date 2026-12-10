@@ -39,6 +39,15 @@ export interface TeamRepository {
     statusEventId: string,
     now: string,
   ): Promise<TeamAttendance>;
+  saveManagedTeamAttendance(
+    attendance: Omit<TeamAttendance, "closures">,
+    previousRevision: string | null,
+    actor: { id: string; login: string },
+    closure: AttendanceClosureInput | null,
+    eventId: string,
+    statusEventId: string,
+    now: string,
+  ): Promise<TeamAttendance>;
   updateTeamOrder(
     companyId: string,
     employeeId: string,

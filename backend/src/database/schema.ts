@@ -397,6 +397,14 @@ const tenantMigrations: Migration[] = [
       "ALTER TABLE service_orders DROP CONSTRAINT service_orders_service_type_check",
     ],
   },
+  {
+    version: "013_service_order_warranty",
+    statements: [
+      `ALTER TABLE service_orders
+       ADD COLUMN warranty_days integer
+       CHECK (warranty_days IS NULL OR warranty_days IN (30, 90, 180, 360))`,
+    ],
+  },
 ];
 
 export async function applyControlPlaneMigrations(pool: Pool) {

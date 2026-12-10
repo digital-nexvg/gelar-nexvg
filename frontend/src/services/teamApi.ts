@@ -45,6 +45,12 @@ export type AttendancePhoto = {
 
 export type Signature = Array<Array<{ x: number; y: number }>>;
 
+export type TeamAttendanceInput = {
+  description: string;
+  photos: AttendancePhoto[];
+  previousRevision: string | null;
+} & ({ close: false } | { close: true; closure: { signature: Signature } });
+
 export type AttendanceClosure = {
   id: string;
   cause: string;
@@ -82,6 +88,10 @@ export const teamApi = {
     apiRequest<{ events: TeamOrderEvent[] }>(`/client/team/orders/${orderId}/events`),
   managementAttendance: (orderId: string) =>
     apiRequest<{ attendance: TeamAttendance | null }>(`/client/team/orders/${orderId}/attendance`),
+  saveManagementAttendance: (orderId: string, input: TeamAttendanceInput) =>
+    apiRequest<{ attendance: TeamAttendance }>(`/client/team/orders/${orderId}/attendance`, {
+      method: "PUT", ...jsonBody(input),
+    }),
   login: (companyCode: string, login: string, password: string) =>
     apiRequest<TeamSession>("/team/auth/login", { method: "POST", ...jsonBody({ companyCode, login, password }) }),
   me: () => apiRequest<TeamSession>("/team/auth/me"),
@@ -89,9 +99,7 @@ export const teamApi = {
   orders: () => apiRequest<{ orders: TeamServiceOrder[] }>("/team/orders"),
   events: (orderId: string) => apiRequest<{ events: TeamOrderEvent[] }>(`/team/orders/${orderId}/events`),
   attendance: (orderId: string) => apiRequest<{ attendance: TeamAttendance | null }>(`/team/orders/${orderId}/attendance`),
-  saveAttendance: (orderId: string, input: {
-    description: string; photos: AttendancePhoto[]; previousRevision: string | null;
-  } & ({ close: false } | { close: true; closure: { cause: string; solution: string; signature: Signature } })) =>
+  saveAttendance: (orderId: string, input: TeamAttendanceInput) =>
     apiRequest<{ attendance: TeamAttendance }>(`/team/orders/${orderId}/attendance`, {
     method: "PUT", ...jsonBody(input),
   }),

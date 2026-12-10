@@ -20,6 +20,17 @@ const employeeUpdate = z.object({
   ...employeeFields,
   status: z.enum(["active", "blocked"]),
 }).strict();
+const attendanceFields = {
+  description: z.string().trim().min(1).max(2000),
+  photos: z.array(attendancePhotoSchema).max(5).refine(
+    (photos) => new Set(photos.map((photo) => photo.id)).size === photos.length,
+  ),
+  previousRevision: z.string().uuid().nullable(),
+};
+const attendanceSubmissionSchema = z.discriminatedUnion("close", [
+  z.object({ ...attendanceFields, close: z.literal(false) }).strict(),
+  z.object({ ...attendanceFields, close: z.literal(true), closure: attendanceClosureInputSchema }).strict(),
+]);
 const uuid = z.string().uuid();
 const cookieName = "nexvg_team_access";
 
@@ -95,6 +106,22 @@ export function createTeamManagementRouter(service: TeamService, repository: App
       companyPrincipal(request).company.id, idParam(request, "orderId"),
     ) });
   });
+  router.put("/orders/:orderId/attendance", json({ limit: "35mb" }), async (request, response) => {
+    const input = attendanceSubmissionSchema.parse(request.body);
+    const principal = companyPrincipal(request);
+    const attendance = await service.saveManagementAttendance(
+      principal.company.id,
+      idParam(request, "orderId"),
+      principal.user,
+      {
+        description: input.description,
+        photos: input.photos,
+        previousRevision: input.previousRevision,
+        closure: input.close ? input.closure : null,
+      },
+    );
+    response.json({ attendance });
+  });
   return router;
 }
 
@@ -158,17 +185,7 @@ export function createTeamPortalRouter(service: TeamService, repository: Applica
     ) });
   });
   router.put("/orders/:orderId/attendance", json({ limit: "35mb" }), async (request, response) => {
-    const fields = {
-      description: z.string().trim().min(1).max(2000),
-      photos: z.array(attendancePhotoSchema).max(5).refine(
-        (photos) => new Set(photos.map((photo) => photo.id)).size === photos.length,
-      ),
-      previousRevision: z.string().uuid().nullable(),
-    };
-    const input = z.discriminatedUnion("close", [
-      z.object({ ...fields, close: z.literal(false) }).strict(),
-      z.object({ ...fields, close: z.literal(true), closure: attendanceClosureInputSchema }).strict(),
-    ]).parse(request.body);
+    const input = attendanceSubmissionSchema.parse(request.body);
     const context = teamContext(request);
     const attendance = await service.saveAttendance(
       context.company.id, context.employee.id, context.session.id, idParam(request, "orderId"),

@@ -4,6 +4,7 @@ import { MetricCard } from "../../components/MetricCard";
 import { PageHeader } from "../../components/PageHeader";
 import { StatusBadge, type StatusValue } from "../../components/StatusBadge";
 import { TeamOrderAssignment } from "../../components/TeamOrderAssignment";
+import { TeamAttendance } from "../../components/TeamAttendance";
 import { ApiError, type CompanySessionUser } from "../../services/api";
 import {
   operationsApi,
@@ -138,6 +139,7 @@ export function ServiceOrdersPage() {
   const [detailRefreshing, setDetailRefreshing] = useState(false);
   const [detailError, setDetailError] = useState("");
   const [detailAttempt, setDetailAttempt] = useState(0);
+  const [managerAttendanceOpen, setManagerAttendanceOpen] = useState(false);
   const listRef = useRef<HTMLElement>(null);
   const detailRef = useRef<HTMLElement>(null);
   const selectedOrder = orders.find((order) => order.id === selectedId);
@@ -252,6 +254,7 @@ export function ServiceOrdersPage() {
 
   function closeDetails() {
     setSelectedId(null);
+    setManagerAttendanceOpen(false);
     setDetailRefreshing(false);
     setDetailError("");
     window.setTimeout(() => {
@@ -262,6 +265,7 @@ export function ServiceOrdersPage() {
   function selectOrder(orderId: string) {
     if (saving || exporting) return;
     if (orderId !== selectedId) {
+      setManagerAttendanceOpen(false);
       setDetailRefreshing(!isAutomotive && !isAesthetics);
       setDetailError("");
       setExportError("");
@@ -540,6 +544,16 @@ export function ServiceOrdersPage() {
               <StatusBadge
                 status={getStatusLabel(selectedOrder.status, isAesthetics)}
               />
+              {!["completed", "cancelled"].includes(selectedOrder.status) ? (
+                <button
+                  type="button"
+                  className="order-detail__close"
+                  disabled={saving || exporting || detailRefreshing || Boolean(detailError)}
+                  onClick={() => setManagerAttendanceOpen(true)}
+                >
+                  Registrar atendimento
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="order-detail__close"
@@ -597,6 +611,14 @@ export function ServiceOrdersPage() {
             {!isAesthetics ? (
               <div><span>Prioridade</span><strong>{priorityLabel(selectedOrder.priority)}</strong></div>
             ) : null}
+            <div>
+              <span>Garantia</span>
+              <strong>
+                {selectedOrder.warrantyDays
+                  ? `${selectedOrder.warrantyDays} dias`
+                  : "Não informada"}
+              </strong>
+            </div>
           </div>
           <div className="order-detail__body">
             {!isAesthetics || selectedOrder.problem ? (
@@ -628,7 +650,32 @@ export function ServiceOrdersPage() {
               {saving ? <small>Salvando status...</small> : null}
             </label>
           </div>
-          {!isAutomotive && !isAesthetics ? detailRefreshing ? (
+          {managerAttendanceOpen ? (
+            <TeamAttendance
+              key={`operation-${selectedOrder.id}`}
+              orderId={selectedOrder.id}
+              manager
+              editable
+              canClose
+              onBack={() => setManagerAttendanceOpen(false)}
+              onSaved={(closed, attendance) => {
+                if (!closed) return;
+                setManagerAttendanceOpen(false);
+                const completedAt =
+                  attendance.closures[attendance.closures.length - 1]?.closedAt ?? null;
+                setOrders((current) => current.map((order) =>
+                  order.id === selectedOrder.id
+                    ? { ...order, status: "completed", completedAt }
+                    : order,
+                ));
+                operationsApi.getServiceOrders()
+                  .then(setOrders)
+                  .catch((requestError: unknown) => {
+                    setError(`OS encerrada, mas não foi possível atualizar a lista: ${getErrorMessage(requestError)}`);
+                  });
+              }}
+            />
+          ) : !isAutomotive && !isAesthetics ? detailRefreshing ? (
             <div className="team-order-section"><p role="status">Atualizando informações da OS...</p></div>
           ) : detailError ? (
             <div className="team-order-section">

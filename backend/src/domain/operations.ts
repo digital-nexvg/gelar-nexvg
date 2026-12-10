@@ -162,6 +162,12 @@ export const serviceOrderSchema = z.object({
   date: dateSchema,
   scheduledTime: serviceTimeSchema.nullable().default(null),
   priority: serviceOrderPrioritySchema,
+  warrantyDays: z.union([
+    z.literal(30),
+    z.literal(90),
+    z.literal(180),
+    z.literal(360),
+  ]).nullable().default(null),
   problem: z.string().max(2000),
   status: z.enum(["open", "scheduled", "in_progress", "waiting_parts", "completed", "cancelled"]),
   createdAt: z.string().datetime(),
@@ -188,6 +194,12 @@ export const createServiceOrderSchema = z.object({
   date: dateSchema,
   scheduledTime: serviceTimeSchema.nullable().optional().default(null),
   priority: serviceOrderPrioritySchema,
+  warrantyDays: z.union([
+    z.literal(30),
+    z.literal(90),
+    z.literal(180),
+    z.literal(360),
+  ]).nullable().optional().default(null),
   problem: z.string().trim().max(2000).optional().default(""),
 }).strict();
 
@@ -200,6 +212,12 @@ export const createAutomotiveServiceOrderSchema = z.object({
   date: dateSchema.optional(),
   scheduledTime: serviceTimeSchema.nullable().optional().default(null),
   priority: serviceOrderPrioritySchema,
+  warrantyDays: z.union([
+    z.literal(30),
+    z.literal(90),
+    z.literal(180),
+    z.literal(360),
+  ]).nullable().optional().default(null),
   problem: z.string().trim().max(2000).optional().default(""),
 }).strict().refine((value) => !value.scheduledTime || Boolean(value.date), {
   path: ["date"],
@@ -218,6 +236,12 @@ export const createAestheticServiceOrderSchema = z.object({
   date: dateSchema.optional(),
   scheduledTime: serviceTimeSchema.nullable().optional().default(null),
   priority: serviceOrderPrioritySchema.optional().default("normal"),
+  warrantyDays: z.union([
+    z.literal(30),
+    z.literal(90),
+    z.literal(180),
+    z.literal(360),
+  ]).nullable().optional().default(null),
   problem: z.string().trim().max(2000).optional().default(""),
 }).strict().refine((value) => !value.scheduledTime || Boolean(value.date), {
   path: ["date"],

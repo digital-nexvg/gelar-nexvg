@@ -37,7 +37,10 @@ export function createApp(
   const jsonParser = express.json({ limit: "32kb" });
   const companyJsonParser = express.json({ limit: "2mb" });
   app.use((request, response, next) => {
-    if (request.method === "PUT" && /^\/api\/v1\/team\/orders\/[^/]+\/attendance$/.test(request.path)) {
+    if (request.method === "PUT" && (
+      /^\/api\/v1\/team\/orders\/[^/]+\/attendance$/.test(request.path) ||
+      /^\/api\/v1\/client\/team\/orders\/[^/]+\/attendance$/.test(request.path)
+    )) {
       return next();
     }
     if (
