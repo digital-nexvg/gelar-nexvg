@@ -7,6 +7,7 @@ import { statusLabel, TeamEventList } from "../components/TeamOrderAssignment";
 import { ApiError } from "../services/api";
 import { teamApi, type TeamOrderEvent, type TeamPushSubscriptionInput, type TeamServiceOrder, type TeamSession } from "../services/teamApi";
 import { formatDateTime, isTeamHistoryOrder, teamOrderTimeLabels } from "../services/teamOrderTimes";
+import { subscribeToTeamPush } from "../services/teamPush";
 import "../styles/team.css";
 
 export function TeamLoginPage() {
@@ -261,12 +262,7 @@ export function TeamPortalPage() {
         throw new Error("Permita notificações no navegador para receber avisos de novas OS.");
       }
       const { publicKey } = await teamApi.pushPublicKey();
-      const registration = await navigator.serviceWorker.register("/team-sw.js", { scope: "/" });
-      const subscription = await registration.pushManager.getSubscription() ??
-        await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: decodeVapidKey(publicKey),
-        });
+      const subscription = await subscribeToTeamPush(decodeVapidKey(publicKey));
       await teamApi.savePushSubscription(pushSubscriptionInput(subscription));
       setPushEnabled(true);
       setPushNotice("Notificações de novas OS ativadas neste aparelho.");

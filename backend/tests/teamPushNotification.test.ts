@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { generateVAPIDKeys } from "web-push";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PushSubscription as WebPushSubscription, SendResult } from "web-push";
 import type { TeamPushSubscription } from "../src/domain/team.js";
 import { TeamPushNotificationService } from "../src/services/TeamPushNotificationService.js";
+import { subscribeToTeamPush } from "../../frontend/src/services/teamPush.js";
 
 const companyId = randomUUID();
 const employeeId = randomUUID();
@@ -36,6 +37,28 @@ function createService(
 }
 
 describe("team push notifications", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("waits for the service worker to become active before subscribing", async () => {
+    let activate!: (registration: object) => void;
+    const ready = new Promise<object>((resolve) => { activate = resolve; });
+    const register = vi.fn(async () => ({}));
+    const subscribe = vi.fn(async () => ({ endpoint: "subscription" }));
+    vi.stubGlobal("navigator", { serviceWorker: { register, ready } });
+
+    const result = subscribeToTeamPush(new Uint8Array([1, 2, 3]));
+    await Promise.resolve();
+    expect(register).toHaveBeenCalledWith("/team-sw.js", { scope: "/" });
+    expect(subscribe).not.toHaveBeenCalled();
+
+    activate({ pushManager: { getSubscription: async () => null, subscribe } });
+    await expect(result).resolves.toEqual({ endpoint: "subscription" });
+    expect(subscribe).toHaveBeenCalledWith({
+      userVisibleOnly: true,
+      applicationServerKey: new Uint8Array([1, 2, 3]),
+    });
+  });
+
   it("sends a new-order notification only to the assigned employee's subscription", async () => {
     const sent: string[] = [];
     const { repository, service } = createService(async (_subscription, payload) => {
