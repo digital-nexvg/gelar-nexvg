@@ -17,8 +17,17 @@ import type {
 } from "../domain/operations.js";
 import type { ApplicationRepository } from "../repositories/ApplicationRepository.js";
 
+type AssignedOrderNotifier = (
+  companyId: string,
+  order: Pick<ServiceOrder, "id" | "number">,
+  employeeIds: string[],
+) => Promise<void>;
+
 export class OperationalService {
-  constructor(private readonly repository: ApplicationRepository) {}
+  constructor(
+    private readonly repository: ApplicationRepository,
+    private readonly notifyAssignedOrder?: AssignedOrderNotifier,
+  ) {}
 
   listCustomers(companyId: string) {
     return this.repository.listCustomers(companyId);
@@ -339,6 +348,9 @@ export class OperationalService {
       event: createTeamAssignmentEvent(companyId, order.id, employeeIds, actor),
     } : undefined;
     const created = await this.repository.createServiceOrder(order, assignment);
+    if (employeeIds.length && this.notifyAssignedOrder) {
+      await this.notifyAssignedOrder(companyId, created, employeeIds);
+    }
     return {
       ...created,
       customerName: customer.name,

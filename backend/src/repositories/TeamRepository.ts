@@ -5,6 +5,7 @@ import type {
   TeamAttendance,
   AttendanceClosureInput,
   TeamOrderEvent,
+  TeamPushSubscription,
   TeamSession,
 } from "../domain/team.js";
 
@@ -19,6 +20,9 @@ export interface TeamRepository {
   createTeamSession(session: TeamSession, expectedPasswordHash: string): Promise<void>;
   findTeamSession(companyId: string, sessionId: string): Promise<TeamSession | undefined>;
   deleteTeamSession(companyId: string, sessionId: string): Promise<void>;
+  saveTeamPushSubscription(subscription: TeamPushSubscription): Promise<void>;
+  deleteTeamPushSubscription(companyId: string, employeeId: string, endpoint: string): Promise<void>;
+  listTeamPushSubscriptions(companyId: string, employeeIds: string[]): Promise<TeamPushSubscription[]>;
   listTeamOrderAssignments(companyId: string, orderId: string): Promise<string[]>;
   setTeamOrderAssignments(
     companyId: string,

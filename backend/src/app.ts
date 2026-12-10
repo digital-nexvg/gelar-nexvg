@@ -15,6 +15,7 @@ import { createAdminCompanyRouter } from "./routes/adminCompanyRoutes.js";
 import { createClientPortalRouter } from "./routes/clientPortalRoutes.js";
 import { AppError } from "./domain/errors.js";
 import { TeamService } from "./services/TeamService.js";
+import { TeamPushNotificationService } from "./services/TeamPushNotificationService.js";
 import { createTeamPortalRouter } from "./routes/teamRoutes.js";
 
 export function createApp(
@@ -25,12 +26,22 @@ export function createApp(
       env.RESEND_FROM_EMAIL,
       env.APP_BASE_URL,
     ),
+  configuredTeamPushNotifications?: TeamPushNotificationService,
 ) {
   const app = express();
   const authService = new AuthService(repository, passwordResetEmailSender);
   const companyService = new AdminCompanyService(repository);
-  const operationalService = new OperationalService(repository);
-  const teamService = new TeamService(repository);
+  const teamPushNotifications = configuredTeamPushNotifications ?? new TeamPushNotificationService(repository, {
+    publicKey: env.VAPID_PUBLIC_KEY,
+    privateKey: env.VAPID_PRIVATE_KEY,
+    subject: env.VAPID_SUBJECT,
+  });
+  const teamService = new TeamService(repository, teamPushNotifications);
+  const operationalService = new OperationalService(
+    repository,
+    (companyId, order, employeeIds) =>
+      teamService.notifyAssignedOrder(companyId, order, employeeIds),
+  );
 
   app.disable("x-powered-by");
   app.use(helmet());

@@ -35,6 +35,7 @@ import {
   type AttendanceClosureInput,
   type TeamEmployee,
   type TeamOrderEvent,
+  type TeamPushSubscription,
   type TeamSession,
 } from "../domain/team.js";
 
@@ -1014,6 +1015,61 @@ export class PostgresRepository implements ApplicationRepository {
   async deleteTeamSession(companyId: string, sessionId: string) {
     const pool = await this.tenantPool(companyId);
     await pool.query("DELETE FROM team_sessions WHERE id=$1", [sessionId]);
+  }
+
+  async saveTeamPushSubscription(subscription: TeamPushSubscription) {
+    const pool = await this.tenantPool(subscription.companyId);
+    const result = await pool.query(
+      `INSERT INTO team_push_subscriptions (endpoint, employee_id, p256dh, auth, created_at)
+       SELECT $1, id, $3, $4, $5 FROM team_employees
+       WHERE id=$2 AND status='active'
+       ON CONFLICT (endpoint) DO UPDATE SET employee_id=EXCLUDED.employee_id,
+       p256dh=EXCLUDED.p256dh, auth=EXCLUDED.auth, created_at=EXCLUDED.created_at
+       RETURNING endpoint`,
+      [
+        subscription.endpoint,
+        subscription.employeeId,
+        subscription.p256dh,
+        subscription.auth,
+        subscription.createdAt,
+      ],
+    );
+    if (!result.rowCount) throw new AppError(401, "SESSION_INVALID", "Sessão inválida ou expirada.");
+  }
+
+  async deleteTeamPushSubscription(companyId: string, employeeId: string, endpoint: string) {
+    const pool = await this.tenantPool(companyId);
+    await pool.query(
+      "DELETE FROM team_push_subscriptions WHERE employee_id=$1 AND endpoint=$2",
+      [employeeId, endpoint],
+    );
+  }
+
+  async listTeamPushSubscriptions(companyId: string, employeeIds: string[]) {
+    if (employeeIds.length === 0) return [];
+    const pool = await this.tenantPool(companyId);
+    const result = await pool.query<{
+      employee_id: string;
+      endpoint: string;
+      p256dh: string;
+      auth: string;
+      created_at: Date | string;
+    }>(
+      `SELECT subscription.employee_id, subscription.endpoint, subscription.p256dh,
+       subscription.auth, subscription.created_at
+       FROM team_push_subscriptions subscription
+       JOIN team_employees employee ON employee.id=subscription.employee_id
+       WHERE employee.status='active' AND subscription.employee_id=ANY($1::uuid[])`,
+      [employeeIds],
+    );
+    return result.rows.map((row) => ({
+      companyId,
+      employeeId: row.employee_id,
+      endpoint: row.endpoint,
+      p256dh: row.p256dh,
+      auth: row.auth,
+      createdAt: toTimestamp(row.created_at),
+    }));
   }
 
   async listTeamOrderAssignments(companyId: string, orderId: string) {

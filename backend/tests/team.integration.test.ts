@@ -4,9 +4,11 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
+import { generateVAPIDKeys } from "web-push";
 import { createApp } from "../src/app.js";
 import { hashPassword } from "../src/auth/passwords.js";
 import { JsonIdentityRepository } from "../src/repositories/JsonIdentityRepository.js";
+import { TeamPushNotificationService } from "../src/services/TeamPushNotificationService.js";
 import { isTeamHistoryOrder } from "../../frontend/src/services/teamOrderTimes.js";
 
 describe("team history visibility", () => {
@@ -137,6 +139,68 @@ describe("team portal", () => {
     expect(events).toEqual(expect.arrayContaining([
       expect.objectContaining({ actorType: "client", actorName: "manager0", newStatus: "completed" }),
     ]));
+  }, 30_000);
+
+  it("notifies only subscribed employees assigned to a new or reassigned order", async () => {
+    const sent: Array<{ endpoint: string; payload: string }> = [];
+    const keys = generateVAPIDKeys();
+    const notifications = new TeamPushNotificationService(repository, {
+      ...keys,
+      subject: "mailto:notifications@example.test",
+    }, async (subscription, payload) => {
+      sent.push({ endpoint: subscription.endpoint, payload: String(payload) });
+      return { statusCode: 201, body: "", headers: {} };
+    });
+    const pushApp = createApp(repository, undefined, notifications);
+    const manager = request.agent(pushApp);
+    await manager.post("/api/v1/client/auth/login")
+      .send({ login: "manager0", password }).expect(200);
+    const { companyCode } = (await manager.get("/api/v1/client/team").expect(200)).body;
+    const employeeIds: string[] = [];
+    for (const [index, endpointId] of ["first", "second"].entries()) {
+      const { body } = await manager.post("/api/v1/client/team").send({
+        name: `Técnico ${index + 1}`,
+        login: `tecnico${index + 1}`,
+        jobTitle: "Técnico",
+        password,
+        permissions: { viewAllOrders: false, updateStatus: true, addNotes: true },
+      }).expect(201);
+      employeeIds.push(body.employee.id);
+      const employee = request.agent(pushApp);
+      await employee.post("/api/v1/team/auth/login")
+        .send({ companyCode, login: `tecnico${index + 1}`, password }).expect(200);
+      await employee.post("/api/v1/team/push/subscriptions").send({
+        endpoint: `https://fcm.googleapis.com/fcm/send/${endpointId}`,
+        keys: { p256dh: `p256dh-${endpointId}`, auth: `auth-${endpointId}` },
+      }).expect(204);
+    }
+    const customerId = (await manager.post("/api/v1/client/customers")
+      .send({ name: "Cliente notificações" }).expect(201)).body.customer.id;
+    const orderInput = {
+      customerId,
+      phone: "11999999999",
+      serviceType: "repair",
+      address: "Rua teste",
+      date: "2026-01-01",
+      priority: "normal",
+    };
+    const created = (await manager.post("/api/v1/client/service-orders")
+      .send({ ...orderInput, employeeIds: [employeeIds[0]] }).expect(201)).body.order;
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.endpoint).toContain("/first");
+    expect(JSON.parse(sent[0]!.payload)).toMatchObject({
+      body: `A OS ${created.number} foi atribuída a você.`,
+      url: `/equipe?orderId=${created.id}`,
+    });
+
+    const unassigned = (await manager.post("/api/v1/client/service-orders")
+      .send(orderInput).expect(201)).body.order;
+    expect(sent).toHaveLength(1);
+    await manager.put(`/api/v1/client/team/orders/${unassigned.id}/assignments`)
+      .send({ employeeIds: [employeeIds[1]] }).expect(204);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.endpoint).toContain("/second");
+    expect(JSON.parse(sent[1]!.payload).body).toBe(`A OS ${unassigned.number} foi atribuída a você.`);
   }, 30_000);
 
   it("isolates staff and assignments, enforces permissions, and audits changes", async () => {

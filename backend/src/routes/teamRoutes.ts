@@ -3,7 +3,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { SESSION_COOKIE_OPTIONS } from "../auth/tokens.js";
 import { AppError } from "../domain/errors.js";
-import { attendanceClosureInputSchema, attendancePhotoSchema, teamPermissionsSchema } from "../domain/team.js";
+import { attendanceClosureInputSchema, attendancePhotoSchema, teamPermissionsSchema, teamPushSubscriptionInputSchema } from "../domain/team.js";
 import { teamEmployeeIdsSchema } from "../domain/operations.js";
 import { passwordSchema } from "../validators/schemas.js";
 import type { ApplicationRepository } from "../repositories/ApplicationRepository.js";
@@ -141,6 +141,9 @@ export function createTeamPortalRouter(service: TeamService, repository: Applica
     response.cookie(cookieName, result.token, { ...SESSION_COOKIE_OPTIONS, maxAge: 12 * 60 * 60 * 1000 });
     response.json({ employee: result.employee, company: result.company });
   });
+  router.get("/push/public-key", (_request, response) => {
+    response.json({ publicKey: service.getPushPublicKey() });
+  });
 
   const authenticateTeam: RequestHandler = async (request, _response, next) => {
     try {
@@ -164,6 +167,20 @@ export function createTeamPortalRouter(service: TeamService, repository: Applica
     const context = teamContext(request);
     await repository.deleteTeamSession(context.company.id, context.session.id);
     response.clearCookie(cookieName, SESSION_COOKIE_OPTIONS);
+    response.status(204).end();
+  });
+  router.post("/push/subscriptions", async (request, response) => {
+    const subscription = teamPushSubscriptionInputSchema.parse(request.body);
+    const context = teamContext(request);
+    await service.savePushSubscription(context.company.id, context.employee.id, subscription);
+    response.status(204).end();
+  });
+  router.delete("/push/subscriptions", async (request, response) => {
+    const { endpoint } = z.object({
+      endpoint: teamPushSubscriptionInputSchema.shape.endpoint,
+    }).strict().parse(request.body);
+    const context = teamContext(request);
+    await service.removePushSubscription(context.company.id, context.employee.id, endpoint);
     response.status(204).end();
   });
   router.get("/orders", async (request, response) => {

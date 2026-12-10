@@ -14,6 +14,7 @@ import {
   teamAttendanceSchema,
   teamEmployeeSchema,
   teamOrderEventSchema,
+  teamPushSubscriptionSchema,
   teamSessionSchema,
 } from "./team.js";
 
@@ -87,6 +88,7 @@ export const dataStoreSchema = z
     teamAssignments: z.array(teamAssignmentSchema).default([]),
     teamOrderEvents: z.array(teamOrderEventSchema).default([]),
     teamAttendances: z.array(teamAttendanceSchema).default([]),
+    teamPushSubscriptions: z.array(teamPushSubscriptionSchema).default([]),
     customers: z.array(customerSchema).default([]),
     financialEntries: z.array(financialEntrySchema).default([]),
     serviceOrders: z.array(serviceOrderSchema).default([]),
@@ -128,6 +130,7 @@ export function newDataStore(): DataStore {
     teamAssignments: [],
     teamOrderEvents: [],
     teamAttendances: [],
+    teamPushSubscriptions: [],
     customers: [],
     financialEntries: [],
     serviceOrders: [],

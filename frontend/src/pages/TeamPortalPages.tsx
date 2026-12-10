@@ -5,7 +5,7 @@ import { ModuleIcon } from "../components/ModuleIcon";
 import { TeamAttendance } from "../components/TeamAttendance";
 import { statusLabel, TeamEventList } from "../components/TeamOrderAssignment";
 import { ApiError } from "../services/api";
-import { teamApi, type TeamOrderEvent, type TeamServiceOrder, type TeamSession } from "../services/teamApi";
+import { teamApi, type TeamOrderEvent, type TeamPushSubscriptionInput, type TeamServiceOrder, type TeamSession } from "../services/teamApi";
 import { formatDateTime, isTeamHistoryOrder, teamOrderTimeLabels } from "../services/teamOrderTimes";
 import "../styles/team.css";
 
@@ -70,7 +70,9 @@ export function TeamPortalPage() {
   const [section, setSection] = useState<"pending" | "history">("pending");
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => new URLSearchParams(window.location.search).get("orderId"),
+  );
   const [view, setView] = useState<"details" | "attendance">("details");
   const detailRef = useRef<HTMLElement>(null);
   const selectedCardRef = useRef<HTMLButtonElement>(null);
@@ -86,6 +88,10 @@ export function TeamPortalPage() {
   const [sessionExpired, setSessionExpired] = useState(false);
   const [revision, setRevision] = useState(0);
   const [now, setNow] = useState(() => new Date());
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState("");
+  const [pushNotice, setPushNotice] = useState("");
   const selectedOrder = orders.find((order) => order.id === selectedId);
   const query = normalizeSearch(search.trim());
   const matchingOrders = query ? orders.filter((order) =>
@@ -144,6 +150,28 @@ export function TeamPortalPage() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [revision]);
+
+  useEffect(() => {
+    if (
+      !session ||
+      !("serviceWorker" in navigator) ||
+      !("PushManager" in window) ||
+      !("Notification" in window) ||
+      Notification.permission !== "granted"
+    ) return;
+    let active = true;
+    navigator.serviceWorker.getRegistration("/")
+      .then((registration) => registration?.pushManager.getSubscription() ?? null)
+      .then(async (subscription) => {
+        if (!subscription) return;
+        await teamApi.savePushSubscription(pushSubscriptionInput(subscription));
+        if (active) setPushEnabled(true);
+      })
+      .catch((requestError: unknown) => {
+        if (active) setPushError(errorMessage(requestError));
+      });
+    return () => { active = false; };
+  }, [session]);
 
   useEffect(() => {
     let active = true;
@@ -218,6 +246,37 @@ export function TeamPortalPage() {
     }
   }
 
+  async function enablePushNotifications() {
+    setPushBusy(true);
+    setPushError("");
+    setPushNotice("");
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        throw new Error("Este navegador não oferece suporte a notificações em segundo plano.");
+      }
+      const permission = Notification.permission === "granted"
+        ? "granted"
+        : await Notification.requestPermission();
+      if (permission !== "granted") {
+        throw new Error("Permita notificações no navegador para receber avisos de novas OS.");
+      }
+      const { publicKey } = await teamApi.pushPublicKey();
+      const registration = await navigator.serviceWorker.register("/team-sw.js", { scope: "/" });
+      const subscription = await registration.pushManager.getSubscription() ??
+        await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeVapidKey(publicKey),
+        });
+      await teamApi.savePushSubscription(pushSubscriptionInput(subscription));
+      setPushEnabled(true);
+      setPushNotice("Notificações de novas OS ativadas neste aparelho.");
+    } catch (requestError) {
+      setPushError(errorMessage(requestError));
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
   async function logout() {
     if ((attendanceDirty || note.trim()) && !window.confirm("Há alterações não salvas no atendimento. Deseja descartá-las e sair?")) return;
     setError("");
@@ -270,6 +329,17 @@ export function TeamPortalPage() {
               <div className="team-profile__menu">
                 <span>{session.employee.jobTitle}</span>
                 <strong>{session.employee.name}</strong>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={pushBusy || pushEnabled}
+                  onClick={() => void enablePushNotifications()}
+                >
+                  {pushBusy ? "Ativando..." : pushEnabled ? "Notificações ativadas" : "Ativar notificações"}
+                </Button>
+                <small>Receba avisos quando uma OS for atribuída a você.</small>
+                {pushError ? <p className="module-request-error" role="alert">{pushError}</p> : null}
+                {pushNotice ? <p className="team-notice" role="status">{pushNotice}</p> : null}
                 <Button type="button" variant="secondary" onClick={() => void logout()}>Sair do acesso</Button>
               </div>
             </details>
@@ -436,6 +506,24 @@ export function TeamPortalPage() {
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Não foi possível concluir a operação.";
+}
+
+function pushSubscriptionInput(subscription: PushSubscription): TeamPushSubscriptionInput {
+  const value = subscription.toJSON();
+  if (!value.endpoint || !value.keys?.p256dh || !value.keys.auth) {
+    throw new Error("O navegador retornou uma inscrição de notificações inválida.");
+  }
+  return {
+    endpoint: value.endpoint,
+    keys: { p256dh: value.keys.p256dh, auth: value.keys.auth },
+  };
+}
+
+function decodeVapidKey(value: string) {
+  const padding = "=".repeat((4 - value.length % 4) % 4);
+  const base64 = `${value}${padding}`.replace(/-/g, "+").replace(/_/g, "/");
+  const decoded = window.atob(base64);
+  return Uint8Array.from(decoded, (character) => character.charCodeAt(0));
 }
 
 function normalizeSearch(value: string) {

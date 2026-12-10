@@ -405,6 +405,20 @@ const tenantMigrations: Migration[] = [
        CHECK (warranty_days IS NULL OR warranty_days IN (30, 90, 180, 360))`,
     ],
   },
+  {
+    version: "014_team_push_subscriptions",
+    statements: [
+      `CREATE TABLE team_push_subscriptions (
+        endpoint text PRIMARY KEY,
+        employee_id uuid NOT NULL REFERENCES team_employees(id) ON DELETE CASCADE,
+        p256dh text NOT NULL,
+        auth text NOT NULL,
+        created_at timestamptz NOT NULL
+      )`,
+      `CREATE INDEX team_push_subscriptions_employee_index
+       ON team_push_subscriptions (employee_id)`,
+    ],
+  },
 ];
 
 export async function applyControlPlaneMigrations(pool: Pool) {

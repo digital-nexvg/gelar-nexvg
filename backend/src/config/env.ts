@@ -13,6 +13,9 @@ const environmentSchema = z.object({
   RESEND_API_KEY: z.string().min(1).optional(),
   RESEND_FROM_EMAIL: z.string().trim().min(1).optional(),
   APP_BASE_URL: z.string().url().optional(),
+  VAPID_PUBLIC_KEY: z.string().trim().min(1).optional(),
+  VAPID_PRIVATE_KEY: z.string().trim().min(1).optional(),
+  VAPID_SUBJECT: z.string().trim().min(1).optional(),
   ADMIN_INITIAL_LOGIN: z.string().trim().min(3).max(80).optional(),
   ADMIN_INITIAL_EMAIL: z.string().email().optional(),
   ADMIN_INITIAL_PASSWORD: z
@@ -28,6 +31,21 @@ const environmentSchema = z.object({
     .default("false")
     .transform((value) => value === "true"),
 }).superRefine((value, context) => {
+  const hasVapidKeys = value.VAPID_PUBLIC_KEY !== undefined || value.VAPID_PRIVATE_KEY !== undefined;
+  if (Boolean(value.VAPID_PUBLIC_KEY) !== Boolean(value.VAPID_PRIVATE_KEY)) {
+    context.addIssue({
+      code: "custom",
+      path: ["VAPID_PRIVATE_KEY"],
+      message: "VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY devem ser configuradas juntas.",
+    });
+  }
+  if (hasVapidKeys && !value.VAPID_SUBJECT) {
+    context.addIssue({
+      code: "custom",
+      path: ["VAPID_SUBJECT"],
+      message: "VAPID_SUBJECT é obrigatório quando as chaves VAPID estão configuradas.",
+    });
+  }
   if (value.DATABASE_URL && !value.DATABASE_PROVISIONER_URL) {
     context.addIssue({
       code: "custom",

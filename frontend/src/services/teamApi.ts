@@ -45,6 +45,11 @@ export type AttendancePhoto = {
 
 export type Signature = Array<Array<{ x: number; y: number }>>;
 
+export type TeamPushSubscriptionInput = {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+};
+
 export type TeamAttendanceInput = {
   description: string;
   photos: AttendancePhoto[];
@@ -71,6 +76,11 @@ export type TeamAttendance = {
 type EmployeeInput = Pick<TeamEmployee, "name" | "login" | "jobTitle" | "permissions">;
 
 export const teamApi = {
+  pushPublicKey: () => apiRequest<{ publicKey: string }>("/team/push/public-key"),
+  savePushSubscription: (subscription: TeamPushSubscriptionInput) =>
+    apiRequest<void>("/team/push/subscriptions", { method: "POST", ...jsonBody(subscription) }),
+  removePushSubscription: (endpoint: string) =>
+    apiRequest<void>("/team/push/subscriptions", { method: "DELETE", ...jsonBody({ endpoint }) }),
   management: () => apiRequest<{ companyCode: string; employees: TeamEmployee[] }>("/client/team"),
   createEmployee: (input: EmployeeInput & { password: string }) =>
     apiRequest<{ employee: TeamEmployee }>("/client/team", { method: "POST", ...jsonBody(input) }),

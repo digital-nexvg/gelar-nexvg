@@ -32,6 +32,7 @@ import {
   type AttendanceClosureInput,
   type TeamEmployee,
   type TeamOrderEvent,
+  type TeamPushSubscription,
   type TeamSession,
 } from "../domain/team.js";
 import type { ApplicationRepository } from "./ApplicationRepository.js";
@@ -732,6 +733,43 @@ export class JsonIdentityRepository implements ApplicationRepository {
         (session) => session.companyId !== companyId || session.id !== sessionId,
       );
     });
+  }
+
+  async saveTeamPushSubscription(subscription: TeamPushSubscription) {
+    await this.mutate((store) => {
+      const employee = store.teamEmployees.find((item) =>
+        item.companyId === subscription.companyId &&
+        item.id === subscription.employeeId &&
+        item.status === "active",
+      );
+      if (!employee) throw new AppError(401, "SESSION_INVALID", "Sessão inválida ou expirada.");
+      const index = store.teamPushSubscriptions.findIndex((item) =>
+        item.companyId === subscription.companyId && item.endpoint === subscription.endpoint,
+      );
+      if (index < 0) store.teamPushSubscriptions.push(subscription);
+      else store.teamPushSubscriptions[index] = subscription;
+    });
+  }
+
+  async deleteTeamPushSubscription(companyId: string, employeeId: string, endpoint: string) {
+    await this.mutate((store) => {
+      store.teamPushSubscriptions = store.teamPushSubscriptions.filter((item) =>
+        item.companyId !== companyId || item.employeeId !== employeeId || item.endpoint !== endpoint,
+      );
+    });
+  }
+
+  async listTeamPushSubscriptions(companyId: string, employeeIds: string[]) {
+    if (employeeIds.length === 0) return [];
+    const store = await this.readStore();
+    const activeEmployeeIds = new Set(store.teamEmployees
+      .filter((employee) => employee.companyId === companyId && employee.status === "active")
+      .map((employee) => employee.id));
+    return store.teamPushSubscriptions.filter((subscription) =>
+      subscription.companyId === companyId &&
+      activeEmployeeIds.has(subscription.employeeId) &&
+      employeeIds.includes(subscription.employeeId),
+    );
   }
 
   async listTeamOrderAssignments(companyId: string, orderId: string) {

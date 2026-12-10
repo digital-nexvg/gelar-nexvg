@@ -3,15 +3,19 @@ import { SignJWT, jwtVerify } from "jose";
 import { env } from "../config/env.js";
 import { hashPassword, verifyPassword } from "../auth/passwords.js";
 import { AppError } from "../domain/errors.js";
-import { companyTeamCode, createTeamAssignmentEvent, type AttendanceClosureInput, type TeamAttendance, type TeamEmployee } from "../domain/team.js";
+import { companyTeamCode, createTeamAssignmentEvent, type AttendanceClosureInput, type TeamAttendance, type TeamEmployee, type TeamPushSubscriptionInput, type TeamPushSubscription } from "../domain/team.js";
 import type { ServiceOrder } from "../domain/operations.js";
 import type { ApplicationRepository } from "../repositories/ApplicationRepository.js";
+import type { TeamPushNotificationService } from "./TeamPushNotificationService.js";
 
 const SESSION_TTL_SECONDS = 12 * 60 * 60;
 const secret = new TextEncoder().encode(env.JWT_SECRET);
 
 export class TeamService {
-  constructor(private readonly repository: ApplicationRepository) {}
+  constructor(
+    private readonly repository: ApplicationRepository,
+    private readonly pushNotifications: TeamPushNotificationService,
+  ) {}
 
   async requireCompany(companyId: string) {
     const company = await this.repository.findCompanyById(companyId);
@@ -140,8 +144,50 @@ export class TeamService {
 
   async setAssignments(companyId: string, orderId: string, employeeIds: string[], actor: { id: string; login: string }) {
     await this.requireCompany(companyId);
+    const previousEmployeeIds = await this.repository.listTeamOrderAssignments(companyId, orderId);
     const event = createTeamAssignmentEvent(companyId, orderId, employeeIds, actor);
     await this.repository.setTeamOrderAssignments(companyId, orderId, employeeIds, event);
+    const addedEmployeeIds = employeeIds.filter((employeeId) => !previousEmployeeIds.includes(employeeId));
+    if (addedEmployeeIds.length) {
+      const order = await this.repository.findServiceOrder(companyId, orderId);
+      if (order) await this.notifyAssignedOrder(companyId, order, addedEmployeeIds);
+    }
+  }
+
+  getPushPublicKey() {
+    return this.pushNotifications.getPublicKey();
+  }
+
+  async savePushSubscription(
+    companyId: string,
+    employeeId: string,
+    input: TeamPushSubscriptionInput,
+  ) {
+    const subscription: TeamPushSubscription = {
+      companyId,
+      employeeId,
+      endpoint: input.endpoint,
+      p256dh: input.keys.p256dh,
+      auth: input.keys.auth,
+      createdAt: new Date().toISOString(),
+    };
+    await this.repository.saveTeamPushSubscription(subscription);
+  }
+
+  removePushSubscription(companyId: string, employeeId: string, endpoint: string) {
+    return this.repository.deleteTeamPushSubscription(companyId, employeeId, endpoint);
+  }
+
+  async notifyAssignedOrder(
+    companyId: string,
+    order: Pick<ServiceOrder, "id" | "number">,
+    employeeIds: string[],
+  ) {
+    try {
+      await this.pushNotifications.notifyAssignedEmployees(companyId, order, employeeIds);
+    } catch (error) {
+      console.error(`Não foi possível notificar os funcionários atribuídos à OS ${order.number}.`, error);
+    }
   }
 
   updateOrder(companyId: string, employeeId: string, sessionId: string, orderId: string, action: { status: ServiceOrder["status"] } | { note: string }) {

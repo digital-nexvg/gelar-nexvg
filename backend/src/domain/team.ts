@@ -92,6 +92,31 @@ export const attendanceClosureSchema = attendanceClosureInputSchema.safeExtend({
   closedAt: z.string().datetime(),
 });
 
+const pushEndpointSchema = z.string().url().max(2048).refine((value) => {
+  const hostname = new URL(value).hostname.toLowerCase();
+  return new URL(value).protocol === "https:" &&
+    ["fcm.googleapis.com", "mozilla.com", "notify.windows.com", "push.apple.com"]
+      .some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
+}, "Endpoint de notificações inválido.");
+const pushKeySchema = z.string().regex(/^[A-Za-z0-9_-]+$/);
+
+export const teamPushSubscriptionInputSchema = z.object({
+  endpoint: pushEndpointSchema,
+  keys: z.object({
+    p256dh: pushKeySchema,
+    auth: pushKeySchema,
+  }).strict(),
+}).strict();
+
+export const teamPushSubscriptionSchema = z.object({
+  companyId: z.string().uuid(),
+  employeeId: z.string().uuid(),
+  endpoint: pushEndpointSchema,
+  p256dh: pushKeySchema,
+  auth: pushKeySchema,
+  createdAt: z.string().datetime(),
+}).strict();
+
 export const teamAttendanceSchema = z.object({
   companyId: z.string().uuid(),
   orderId: z.string().uuid(),
@@ -109,6 +134,8 @@ export type TeamOrderEvent = z.infer<typeof teamOrderEventSchema>;
 export type TeamAssignmentUpdate = { employeeIds: string[]; event: TeamOrderEvent };
 export type TeamAttendance = z.infer<typeof teamAttendanceSchema>;
 export type AttendanceClosureInput = z.infer<typeof attendanceClosureInputSchema>;
+export type TeamPushSubscriptionInput = z.infer<typeof teamPushSubscriptionInputSchema>;
+export type TeamPushSubscription = z.infer<typeof teamPushSubscriptionSchema>;
 
 export function createTeamAssignmentEvent(
   companyId: string,
