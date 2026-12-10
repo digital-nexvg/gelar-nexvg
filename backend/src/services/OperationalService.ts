@@ -337,7 +337,7 @@ export class OperationalService {
       date: input.date,
       scheduledTime: input.scheduledTime,
       priority: input.priority,
-      warrantyDays: input.warrantyDays,
+      warrantyDays: null,
       problem: input.problem,
       status: "open",
       createdAt: new Date().toISOString(),

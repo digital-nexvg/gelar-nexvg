@@ -81,7 +81,7 @@ export type ServiceOrder = {
   date: string;
   scheduledTime: string | null;
   priority: "normal" | "high" | "urgent";
-  warrantyDays: 30 | 90 | 180 | 360 | null;
+  warrantyDays: number | null;
   problem: string;
   status:
     | "open"
@@ -125,6 +125,7 @@ export type ServiceOrderInput = Omit<
   | "date"
   | "scheduledTime"
   | "problem"
+  | "warrantyDays"
 > &
   Partial<
     Pick<ServiceOrder, "phone" | "equipment" | "address" | "date" | "scheduledTime" | "problem">

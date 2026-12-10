@@ -106,6 +106,8 @@ describe("team portal", () => {
     }).expect(201)).body.order.id;
     const signature = [[{ x: 0.1, y: 0.2 }, { x: 0.5, y: 0.7 }]];
 
+    await manager.patch(`/api/v1/client/service-orders/${orderId}/status`)
+      .send({ status: "completed" }).expect(400);
     await request(app).put(`/api/v1/client/team/orders/${orderId}/attendance`)
       .send({
         description: "Serviço concluído pela operação",
@@ -128,6 +130,7 @@ describe("team portal", () => {
       closures: [{
         cause: "",
         solution: "",
+        warrantyDays: null,
         signature,
         employeeName: "manager0",
         description: "Serviço concluído pela operação",
@@ -400,6 +403,7 @@ describe("team portal", () => {
     const input = { description: "Peça trocada", photos: [photo], previousRevision: null, close: false };
     const closure = {
       signature: [[{ x: 0.1, y: 0.2 }, { x: 0.5, y: 0.7 }]],
+      warrantyDays: 45,
     };
     await employee.put(url).send(input).expect(409);
     await employee.patch(`/api/v1/team/orders/${orderId}/status`).send({ status: "in_progress" }).expect(204);
@@ -445,6 +449,8 @@ describe("team portal", () => {
     expect(closed.closures).toMatchObject([{
       ...closure, cause: "", solution: "", employeeId, employeeName: "Técnico Um", description: input.description,
     }]);
+    expect((await manager.get("/api/v1/client/service-orders").expect(200)).body.orders
+      .find((order: { id: string }) => order.id === orderId).warrantyDays).toBe(45);
     const report = await manager.get(`/api/v1/client/service-orders/${orderId}/report`).expect(200);
     expect(report.headers["cache-control"]).toBe("no-store");
     expect(report.body.report).toMatchObject({

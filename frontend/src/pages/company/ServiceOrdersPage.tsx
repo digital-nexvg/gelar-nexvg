@@ -231,6 +231,10 @@ export function ServiceOrdersPage() {
 
   async function changeStatus(status: ServiceOrder["status"]) {
     if (!selectedOrder || detailRefreshing || detailError) return;
+    if (status === "completed") {
+      setManagerAttendanceOpen(true);
+      return;
+    }
     setSaving(true);
     setError("");
     try {
@@ -611,14 +615,6 @@ export function ServiceOrdersPage() {
             {!isAesthetics ? (
               <div><span>Prioridade</span><strong>{priorityLabel(selectedOrder.priority)}</strong></div>
             ) : null}
-            <div>
-              <span>Garantia</span>
-              <strong>
-                {selectedOrder.warrantyDays
-                  ? `${selectedOrder.warrantyDays} dias`
-                  : "Não informada"}
-              </strong>
-            </div>
           </div>
           <div className="order-detail__body">
             {!isAesthetics || selectedOrder.problem ? (

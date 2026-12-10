@@ -73,6 +73,7 @@ const signaturePointSchema = z.object({
 export const attendanceClosureInputSchema = z.object({
   cause: z.string().trim().max(2000).optional().default(""),
   solution: z.string().trim().max(2000).optional().default(""),
+  warrantyDays: z.number().int().min(1).max(3650).nullable().optional().default(null),
   signature: z.array(z.array(signaturePointSchema).min(2).max(500)).max(128).default([]),
 }).strict().superRefine(({ signature }, context) => {
   const pointCount = signature.reduce((total, stroke) => total + stroke.length, 0);

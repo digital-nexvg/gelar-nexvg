@@ -1194,7 +1194,10 @@ export class PostgresRepository implements ApplicationRepository {
         note: "Atendimento salvo.", createdAt: now,
       });
       if (closure) {
-        await client.query("UPDATE service_orders SET status='completed' WHERE id=$1", [orderId]);
+        await client.query(
+          "UPDATE service_orders SET status='completed', warranty_days=$2 WHERE id=$1",
+          [orderId, closure.warrantyDays],
+        );
         await insertTeamEvent(client, {
           id: statusEventId, companyId, orderId, actorId: employeeId, actorType: "employee",
           actorName: employee.name, kind: "status", previousStatus: order.status,
@@ -1266,7 +1269,10 @@ export class PostgresRepository implements ApplicationRepository {
         createdAt: now,
       });
       if (closure) {
-        await client.query("UPDATE service_orders SET status='completed' WHERE id=$1", [orderId]);
+        await client.query(
+          "UPDATE service_orders SET status='completed', warranty_days=$2 WHERE id=$1",
+          [orderId, closure.warrantyDays],
+        );
         await insertTeamEvent(client, {
           id: statusEventId,
           companyId,

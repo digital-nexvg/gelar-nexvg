@@ -419,6 +419,16 @@ const tenantMigrations: Migration[] = [
        ON team_push_subscriptions (employee_id)`,
     ],
   },
+  {
+    version: "015_service_order_warranty_at_closure",
+    statements: [
+      `ALTER TABLE service_orders
+       DROP CONSTRAINT service_orders_warranty_days_check`,
+      `ALTER TABLE service_orders
+       ADD CONSTRAINT service_orders_warranty_days_check
+       CHECK (warranty_days IS NULL OR warranty_days BETWEEN 1 AND 3650)`,
+    ],
+  },
 ];
 
 export async function applyControlPlaneMigrations(pool: Pool) {

@@ -54,12 +54,16 @@ export type TeamAttendanceInput = {
   description: string;
   photos: AttendancePhoto[];
   previousRevision: string | null;
-} & ({ close: false } | { close: true; closure: { signature: Signature } });
+} & ({ close: false } | {
+  close: true;
+  closure: { signature: Signature; warrantyDays: number | null };
+});
 
 export type AttendanceClosure = {
   id: string;
   cause: string;
   solution: string;
+  warrantyDays: number | null;
   signature: Signature;
   description: string;
   employeeName: string;

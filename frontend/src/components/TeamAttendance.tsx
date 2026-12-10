@@ -24,6 +24,7 @@ export function TeamAttendance({
   const [photos, setPhotos] = useState<AttendancePhoto[]>([]);
   const [revision, setRevision] = useState<string | null>(null);
   const [closures, setClosures] = useState<AttendanceClosure[]>([]);
+  const [warrantyDays, setWarrantyDays] = useState("");
   const [closing, setClosing] = useState(false);
   const [signature, setSignature] = useState<Signature>([]);
   const [signatureOpen, setSignatureOpen] = useState(false);
@@ -111,7 +112,14 @@ export function TeamAttendance({
     try {
       const base = { description, photos, previousRevision: revision };
       const input: TeamAttendanceInput = close
-        ? { ...base, close: true, closure: { signature } }
+        ? {
+            ...base,
+            close: true,
+            closure: {
+              signature,
+              warrantyDays: warrantyDays ? Number(warrantyDays) : null,
+            },
+          }
         : { ...base, close: false };
       const result = manager
         ? await teamApi.saveManagementAttendance(orderId, input)
@@ -220,6 +228,17 @@ export function TeamAttendance({
               <div className="team-form team-closure">
                 <h3>Encerrar ordem de serviço</h3>
                 {error ? <p className="module-request-error" role="alert">{error}</p> : null}
+                <label>Garantia em dias (opcional)
+                  <input
+                    disabled={saving}
+                    min="1"
+                    max="3650"
+                    step="1"
+                    onChange={(event) => setWarrantyDays(event.target.value)}
+                    type="number"
+                    value={warrantyDays}
+                  />
+                </label>
                 <div>
                   <strong>Assinatura do cliente{manager ? " (opcional)" : ""}</strong>
                   {signature.length ? <SignatureDrawing className="team-signature-preview" signature={signature} /> : <p>Ainda não coletada.</p>}

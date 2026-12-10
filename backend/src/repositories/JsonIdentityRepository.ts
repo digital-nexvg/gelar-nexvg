@@ -875,6 +875,7 @@ export class JsonIdentityRepository implements ApplicationRepository {
           newStatus: "completed", note: null, createdAt: now,
         });
         order.status = "completed";
+        order.warrantyDays = closure.warrantyDays;
       }
       return updated;
     });
@@ -943,6 +944,7 @@ export class JsonIdentityRepository implements ApplicationRepository {
           createdAt: now,
         });
         order.status = "completed";
+        order.warrantyDays = closure.warrantyDays;
       }
       return updated;
     });
