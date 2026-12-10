@@ -3,7 +3,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { SESSION_COOKIE_OPTIONS } from "../auth/tokens.js";
 import { AppError } from "../domain/errors.js";
-import { attendanceClosureInputSchema, attendancePhotoSchema, teamPermissionsSchema, teamPushSubscriptionInputSchema } from "../domain/team.js";
+import { attendanceClosureInputSchema, attendancePhotoSchema, teamAttendanceClosureInputSchema, teamPermissionsSchema, teamPushSubscriptionInputSchema } from "../domain/team.js";
 import { teamEmployeeIdsSchema } from "../domain/operations.js";
 import { passwordSchema } from "../validators/schemas.js";
 import type { ApplicationRepository } from "../repositories/ApplicationRepository.js";
@@ -30,6 +30,10 @@ const attendanceFields = {
 const attendanceSubmissionSchema = z.discriminatedUnion("close", [
   z.object({ ...attendanceFields, close: z.literal(false) }).strict(),
   z.object({ ...attendanceFields, close: z.literal(true), closure: attendanceClosureInputSchema }).strict(),
+]);
+const teamAttendanceSubmissionSchema = z.discriminatedUnion("close", [
+  z.object({ ...attendanceFields, close: z.literal(false) }).strict(),
+  z.object({ ...attendanceFields, close: z.literal(true), closure: teamAttendanceClosureInputSchema }).strict(),
 ]);
 const uuid = z.string().uuid();
 const cookieName = "nexvg_team_access";
@@ -202,7 +206,7 @@ export function createTeamPortalRouter(service: TeamService, repository: Applica
     ) });
   });
   router.put("/orders/:orderId/attendance", json({ limit: "35mb" }), async (request, response) => {
-    const input = attendanceSubmissionSchema.parse(request.body);
+    const input = teamAttendanceSubmissionSchema.parse(request.body);
     const context = teamContext(request);
     const attendance = await service.saveAttendance(
       context.company.id, context.employee.id, context.session.id, idParam(request, "orderId"),

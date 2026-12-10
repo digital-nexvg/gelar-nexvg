@@ -101,7 +101,7 @@ export function TeamAttendance({
       setError("Informe a descrição do que foi feito.");
       return;
     }
-    if (close && signature.length === 0) {
+    if (close && !manager && signature.length === 0) {
       setError("Colete a assinatura do cliente.");
       return;
     }
@@ -221,7 +221,7 @@ export function TeamAttendance({
                 <h3>Encerrar ordem de serviço</h3>
                 {error ? <p className="module-request-error" role="alert">{error}</p> : null}
                 <div>
-                  <strong>Assinatura do cliente</strong>
+                  <strong>Assinatura do cliente{manager ? " (opcional)" : ""}</strong>
                   {signature.length ? <SignatureDrawing className="team-signature-preview" signature={signature} /> : <p>Ainda não coletada.</p>}
                   <Button disabled={saving} type="button" variant="secondary" onClick={() => {
                     setError("");
@@ -255,7 +255,9 @@ export function TeamAttendance({
               {manager && closure.cause ? <p><strong>Causa:</strong> {closure.cause}</p> : null}
               {manager && closure.solution ? <p><strong>Solução:</strong> {closure.solution}</p> : null}
               <strong>Assinatura do cliente</strong>
-              <SignatureDrawing className="team-signature-preview" signature={closure.signature} />
+              {closure.signature.length ? (
+                <SignatureDrawing className="team-signature-preview" signature={closure.signature} />
+              ) : <p>Não coletada.</p>}
             </article>
           ))}
         </div>

@@ -73,14 +73,20 @@ const signaturePointSchema = z.object({
 export const attendanceClosureInputSchema = z.object({
   cause: z.string().trim().max(2000).optional().default(""),
   solution: z.string().trim().max(2000).optional().default(""),
-  signature: z.array(z.array(signaturePointSchema).min(2).max(500)).min(1).max(128),
+  signature: z.array(z.array(signaturePointSchema).min(2).max(500)).max(128).default([]),
 }).strict().superRefine(({ signature }, context) => {
   const pointCount = signature.reduce((total, stroke) => total + stroke.length, 0);
   const hasStroke = signature.some((stroke) => stroke.some((point, index) =>
     index > 0 && Math.hypot(point.x - stroke[index - 1]!.x, point.y - stroke[index - 1]!.y) >= 0.001,
   ));
-  if (pointCount > 5000 || !hasStroke) {
+  if (pointCount > 5000 || (signature.length > 0 && !hasStroke)) {
     context.addIssue({ code: "custom", message: "Assinatura inválida." });
+  }
+});
+
+export const teamAttendanceClosureInputSchema = attendanceClosureInputSchema.superRefine(({ signature }, context) => {
+  if (signature.length === 0) {
+    context.addIssue({ code: "custom", path: ["signature"], message: "Colete a assinatura do cliente." });
   }
 });
 

@@ -141,6 +141,31 @@ describe("team portal", () => {
     ]));
   }, 30_000);
 
+  it("allows operations to close without a signature and preserves the unsigned closure", async () => {
+    const manager = managerAgents[0]!;
+    const customerId = (await manager.post("/api/v1/client/customers")
+      .send({ name: "Cliente sem assinatura" }).expect(201)).body.customer.id;
+    const orderId = (await manager.post("/api/v1/client/service-orders").send({
+      customerId, phone: "11999999999", serviceType: "repair", address: "Rua teste",
+      date: "2026-01-01", priority: "normal",
+    }).expect(201)).body.order.id;
+    const url = `/api/v1/client/team/orders/${orderId}/attendance`;
+    const input = {
+      description: "Serviço concluído sem assinatura", photos: [], previousRevision: null, close: true,
+    };
+
+    await manager.put(url).send({
+      ...input, closure: { signature: [[{ x: 0.2, y: 0.2 }, { x: 0.2, y: 0.2 }]] },
+    }).expect(400);
+    const saved = (await manager.put(url).send({ ...input, closure: {} }).expect(200)).body.attendance;
+    expect(saved.closures).toMatchObject([{
+      signature: [], employeeName: "manager0", description: input.description,
+    }]);
+    expect((await manager.get(url).expect(200)).body.attendance.closures).toEqual(saved.closures);
+    expect((await manager.get("/api/v1/client/service-orders").expect(200))
+      .body.orders.find((order: { id: string }) => order.id === orderId).status).toBe("completed");
+  }, 30_000);
+
   it("notifies only subscribed employees assigned to a new or reassigned order", async () => {
     const sent: Array<{ endpoint: string; payload: string }> = [];
     const keys = generateVAPIDKeys();
@@ -401,6 +426,7 @@ describe("team portal", () => {
     }).expect(200)).body.attendance;
     await employee.put(url).send({ ...input, previousRevision: edited.revision, close: true }).expect(400);
     await employee.put(url).send({ ...input, previousRevision: edited.revision, close: true, closure: { ...closure, signature: [] } }).expect(400);
+    await employee.put(url).send({ ...input, previousRevision: edited.revision, close: true, closure: {} }).expect(400);
     await employee.put(url).send({ ...input, previousRevision: edited.revision, close: true, closure: { ...closure, signature: [[{ x: 0.2, y: 0.2 }, { x: 0.2, y: 0.2 }]] } }).expect(400);
     await employee.put(url).send({ ...input, previousRevision: saved.revision, close: true, closure }).expect(409);
     expect((await employee.get(url).expect(200)).body.attendance).toMatchObject(edited);
