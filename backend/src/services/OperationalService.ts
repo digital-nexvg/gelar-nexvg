@@ -44,6 +44,19 @@ export class OperationalService {
     return customer;
   }
 
+  async updateCustomer(companyId: string, customerId: string, input: CreateCustomer) {
+    const existing = await this.repository.findCustomer(companyId, customerId);
+    if (!existing) {
+      throw new AppError(404, "CUSTOMER_NOT_FOUND", "Cliente não encontrado.");
+    }
+    const customer: Customer = {
+      ...existing,
+      ...input,
+    };
+    await this.repository.updateCustomer(customer);
+    return customer;
+  }
+
   async listFinancialEntries(companyId: string) {
     const entries = await this.repository.listFinancialEntries(companyId);
     const today = new Date().toISOString().slice(0, 10);

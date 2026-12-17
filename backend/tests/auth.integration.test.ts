@@ -398,12 +398,36 @@ describe("authentication and company access", () => {
       vehicleColor: "Prata",
     });
 
+    await clientAgent
+      .patch(`/api/v1/client/customers/${createdCustomer.body.customer.id}`)
+      .send({
+        name: "Marina Costa Santos",
+        phone: "11988880000",
+        vehiclePlate: "DEF2E34",
+        vehicleMake: "Toyota",
+        vehicleModel: "Corolla",
+        vehicleYear: "2023",
+        vehicleColor: "Branco",
+      })
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.customer).toMatchObject({
+          name: "Marina Costa Santos",
+          phone: "11988880000",
+          vehiclePlate: "DEF2E34",
+          vehicleMake: "Toyota",
+          vehicleModel: "Corolla",
+          vehicleYear: "2023",
+          vehicleColor: "Branco",
+        });
+      });
+
     const listedCustomers = await clientAgent
       .get("/api/v1/client/customers")
       .expect(200);
     expect(listedCustomers.body.customers[0]).toMatchObject({
-      vehiclePlate: "ABC1D23",
-      vehicleModel: "Civic",
+      vehiclePlate: "DEF2E34",
+      vehicleModel: "Corolla",
     });
 
     const today = new Date().toISOString().slice(0, 10);
@@ -426,8 +450,8 @@ describe("authentication and company access", () => {
       .expect(201);
     expect(serviceOrder.body.order).toMatchObject({
       serviceType: "window_film",
-      phone: "11999990000",
-      equipment: "ABC1D23 · Honda Civic · 2022",
+      phone: "11988880000",
+      equipment: "DEF2E34 · Toyota Corolla · 2023",
       date: today,
       scheduledTime: null,
       address: "",
@@ -485,7 +509,7 @@ describe("authentication and company access", () => {
     expect(report.headers["cache-control"]).toBe("no-store");
     expect(report.body.report).toMatchObject({
       order: { id: serviceOrder.body.order.id, serviceType: "window_film" },
-      customer: { id: createdCustomer.body.customer.id, vehiclePlate: "ABC1D23" },
+      customer: { id: createdCustomer.body.customer.id, vehiclePlate: "DEF2E34" },
       entries: [{ id: financialEntry.body.entry.id, amount: 400 }],
       materials: [{ itemName: "Película automotiva", unit: "meter", quantity: 2, unitCost: 10.5 }],
       responsible: [],

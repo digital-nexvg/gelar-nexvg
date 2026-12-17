@@ -15,6 +15,7 @@ export interface OperationalRepository {
   listCustomers(companyId: string): Promise<Customer[]>;
   findCustomer(companyId: string, customerId: string): Promise<Customer | undefined>;
   createCustomer(customer: Customer): Promise<void>;
+  updateCustomer(customer: Customer): Promise<void>;
 
   listFinancialEntries(companyId: string): Promise<FinancialEntry[]>;
   findFinancialEntry(

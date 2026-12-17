@@ -641,6 +641,43 @@ export class PostgresRepository implements ApplicationRepository {
     }
   }
 
+  async updateCustomer(customer: Customer) {
+    const pool = await this.tenantPool(customer.companyId);
+    try {
+      const result = await pool.query(
+        `UPDATE customers SET
+          name = $2, email = $3, phone = $4, document = $5, address = $6,
+          number = $7, neighborhood = $8, city = $9, vehicle_plate = $10,
+          vehicle_make = $11, vehicle_model = $12, vehicle_year = $13,
+          vehicle_color = $14, notes = $15
+        WHERE id = $1`,
+        [
+          customer.id,
+          customer.name,
+          customer.email,
+          customer.phone,
+          customer.document,
+          customer.address,
+          customer.number,
+          customer.neighborhood,
+          customer.city,
+          customer.vehiclePlate,
+          customer.vehicleMake,
+          customer.vehicleModel,
+          customer.vehicleYear,
+          customer.vehicleColor,
+          customer.notes,
+        ],
+      );
+      if (!result.rowCount) {
+        throw new AppError(404, "CUSTOMER_NOT_FOUND", "Cliente não encontrado.");
+      }
+    } catch (error) {
+      throwIfUniqueViolation(error, "Já existe um cliente com este e-mail ou documento nesta empresa.");
+      throw error;
+    }
+  }
+
   async listFinancialEntries(companyId: string) {
     const pool = await this.tenantPool(companyId);
     const result = await pool.query<FinancialEntryRow>(

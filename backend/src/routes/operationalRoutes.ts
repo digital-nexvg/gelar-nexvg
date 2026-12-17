@@ -29,6 +29,11 @@ export function createOperationalRouter(operationalService: OperationalService) 
     validateBody(createCustomerSchema),
     controller.createCustomer,
   );
+  router.patch(
+    "/customers/:customerId",
+    validateBody(createCustomerSchema),
+    controller.updateCustomer,
+  );
   router.get(
     "/customers/:customerId/service-history",
     controller.listCustomerServiceHistory,

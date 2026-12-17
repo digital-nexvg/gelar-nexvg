@@ -24,6 +24,14 @@ export function createOperationalController(service: OperationalService) {
       );
       response.status(201).json({ customer });
     },
+    updateCustomer: async (request: Request, response: Parameters<RequestHandler>[1]) => {
+      const customer = await service.updateCustomer(
+        getCompanyId(request),
+        routeId(request, "customerId"),
+        request.body,
+      );
+      response.json({ customer });
+    },
     listCustomerServiceHistory: async (
       request: Request,
       response: Parameters<RequestHandler>[1],

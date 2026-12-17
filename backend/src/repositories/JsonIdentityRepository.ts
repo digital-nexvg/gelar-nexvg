@@ -385,6 +385,33 @@ export class JsonIdentityRepository implements ApplicationRepository {
     });
   }
 
+  async updateCustomer(customer: Customer) {
+    await this.mutate((store) => {
+      const index = store.customers.findIndex(
+        (existing) =>
+          existing.id === customer.id && existing.companyId === customer.companyId,
+      );
+      if (index < 0) {
+        throw new AppError(404, "CUSTOMER_NOT_FOUND", "Cliente não encontrado.");
+      }
+      if (
+        store.customers.some(
+          (existing) =>
+            existing.id !== customer.id &&
+            existing.companyId === customer.companyId &&
+            (normalize(existing.email) === normalize(customer.email) ||
+              (customer.document !== "" &&
+                existing.document === customer.document)),
+        )
+      ) {
+        throw new ConflictError(
+          "Já existe um cliente com este e-mail ou documento nesta empresa.",
+        );
+      }
+      store.customers[index] = customer;
+    });
+  }
+
   async listFinancialEntries(companyId: string) {
     return (await this.readStore()).financialEntries
       .filter((entry) => entry.companyId === companyId)

@@ -231,6 +231,13 @@ export const operationsApi = {
     );
     return response.customer;
   },
+  async updateCustomer(customerId: string, input: CustomerInput) {
+    const response = await apiRequest<{ customer: Customer }>(
+      `/client/customers/${encodeURIComponent(customerId)}`,
+      { method: "PATCH", ...jsonBody(input) },
+    );
+    return response.customer;
+  },
   async getFinancialEntries() {
     const response = await apiRequest<{ entries: FinanceEntry[] }>(
       "/client/financial-entries",

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useParams, useOutletContext } from "react-router-dom";
 import { PageHeader } from "../../components/PageHeader";
 import { ApiError, type CompanySessionUser } from "../../services/api";
@@ -79,6 +79,10 @@ export function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [editNotice, setEditNotice] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -128,6 +132,50 @@ export function CustomersPage() {
       active = false;
     };
   }, [selectedCustomer]);
+
+  useEffect(() => {
+    setEditing(false);
+    setEditError("");
+    setEditNotice("");
+  }, [customerId]);
+
+  async function handleUpdateCustomer(
+    event: FormEvent<HTMLFormElement>,
+    customer: Customer,
+  ) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    setSaving(true);
+    setEditError("");
+    setEditNotice("");
+    try {
+      const updated = await operationsApi.updateCustomer(customer.id, {
+        name: formValue(values, "name"),
+        email: formValue(values, "email"),
+        phone: formValue(values, "phone"),
+        document: formValue(values, "document"),
+        address: formValue(values, "address"),
+        number: formValue(values, "number"),
+        neighborhood: formValue(values, "neighborhood"),
+        city: formValue(values, "city"),
+        vehiclePlate: formValue(values, "vehiclePlate").toUpperCase(),
+        vehicleMake: formValue(values, "vehicleMake"),
+        vehicleModel: formValue(values, "vehicleModel"),
+        vehicleYear: formValue(values, "vehicleYear"),
+        vehicleColor: formValue(values, "vehicleColor"),
+        notes: formValue(values, "notes"),
+      });
+      setCustomers((current) =>
+        current.map((item) => item.id === updated.id ? updated : item),
+      );
+      setEditing(false);
+      setEditNotice("Informações atualizadas com sucesso.");
+    } catch (requestError) {
+      setEditError(getErrorMessage(requestError));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const filteredCustomers = useMemo(() => {
     const search = normalizeSearch(query);
@@ -186,11 +234,113 @@ export function CustomersPage() {
           title={selectedCustomer.name}
           description={vehicleSummary(selectedCustomer) || selectedCustomer.email || selectedCustomer.phone || "Dados do cliente"}
           actions={
-            <Link className="customers-back-link" to={COMPANY_ROUTES.customers}>
-              Voltar para clientes
-            </Link>
+            <div className="customer-detail-actions">
+              <button
+                type="button"
+                className="customers-edit-link"
+                onClick={() => {
+                  setEditError("");
+                  setEditNotice("");
+                  setEditing((current) => !current);
+                }}
+              >
+                {editing ? "Cancelar edição" : "Editar informações"}
+              </button>
+              <Link className="customers-back-link" to={COMPANY_ROUTES.customers}>
+                Voltar para clientes
+              </Link>
+            </div>
           }
         />
+        {editNotice ? (
+          <p className="customers-message customers-message--success" role="status">{editNotice}</p>
+        ) : null}
+        {editing ? (
+          <section className="panel customer-edit-panel" aria-labelledby="customer-edit-title">
+            <div className="panel__heading">
+              <div>
+                <h2 id="customer-edit-title">Editar cliente</h2>
+                <p>Altere apenas as informações necessárias e salve as mudanças.</p>
+              </div>
+            </div>
+            {editError ? (
+              <p className="customers-message customers-message--error" role="alert">{editError}</p>
+            ) : null}
+            <form
+              className="customer-edit-form"
+              onSubmit={(event) => handleUpdateCustomer(event, selectedCustomer)}
+            >
+              <label htmlFor="edit-name">
+                <span>{isAesthetics ? "Nome completo" : isAutomotive ? "Nome do cliente" : "Nome da empresa"}</span>
+                <input id="edit-name" name="name" type="text" required maxLength={120} defaultValue={selectedCustomer.name} />
+              </label>
+              <label htmlFor="edit-email">
+                <span>E-mail</span>
+                <input id="edit-email" name="email" type="email" maxLength={254} defaultValue={selectedCustomer.email} />
+              </label>
+              <label htmlFor="edit-phone">
+                <span>Telefone</span>
+                <input id="edit-phone" name="phone" type="tel" maxLength={30} defaultValue={selectedCustomer.phone} />
+              </label>
+              <label htmlFor="edit-document">
+                <span>CPF ou CNPJ</span>
+                <input id="edit-document" name="document" type="text" maxLength={30} defaultValue={selectedCustomer.document} />
+              </label>
+              <label htmlFor="edit-address">
+                <span>Endereço</span>
+                <input id="edit-address" name="address" type="text" maxLength={160} defaultValue={selectedCustomer.address} />
+              </label>
+              <label htmlFor="edit-number">
+                <span>Número</span>
+                <input id="edit-number" name="number" type="text" maxLength={30} defaultValue={selectedCustomer.number} />
+              </label>
+              <label htmlFor="edit-neighborhood">
+                <span>Bairro</span>
+                <input id="edit-neighborhood" name="neighborhood" type="text" maxLength={100} defaultValue={selectedCustomer.neighborhood} />
+              </label>
+              <label htmlFor="edit-city">
+                <span>Cidade</span>
+                <input id="edit-city" name="city" type="text" maxLength={100} defaultValue={selectedCustomer.city} />
+              </label>
+              {isAutomotive ? (
+                <>
+                  <label htmlFor="edit-vehiclePlate">
+                    <span>Placa</span>
+                    <input id="edit-vehiclePlate" name="vehiclePlate" type="text" maxLength={10} defaultValue={selectedCustomer.vehiclePlate} />
+                  </label>
+                  <label htmlFor="edit-vehicleMake">
+                    <span>Marca do veículo</span>
+                    <input id="edit-vehicleMake" name="vehicleMake" type="text" maxLength={80} defaultValue={selectedCustomer.vehicleMake} />
+                  </label>
+                  <label htmlFor="edit-vehicleModel">
+                    <span>Modelo</span>
+                    <input id="edit-vehicleModel" name="vehicleModel" type="text" maxLength={100} defaultValue={selectedCustomer.vehicleModel} />
+                  </label>
+                  <label htmlFor="edit-vehicleYear">
+                    <span>Ano/modelo</span>
+                    <input id="edit-vehicleYear" name="vehicleYear" type="text" maxLength={10} defaultValue={selectedCustomer.vehicleYear} />
+                  </label>
+                  <label htmlFor="edit-vehicleColor">
+                    <span>Cor</span>
+                    <input id="edit-vehicleColor" name="vehicleColor" type="text" maxLength={50} defaultValue={selectedCustomer.vehicleColor} />
+                  </label>
+                </>
+              ) : null}
+              <label className="customer-edit-form__notes" htmlFor="edit-notes">
+                <span>Observações</span>
+                <textarea id="edit-notes" name="notes" maxLength={1000} rows={3} defaultValue={selectedCustomer.notes} />
+              </label>
+              <div className="customer-edit-form__actions">
+                <button type="submit" className="customers-edit-link" disabled={saving}>
+                  {saving ? "Salvando..." : "Salvar alterações"}
+                </button>
+                <button type="button" className="customers-back-link" onClick={() => setEditing(false)}>
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          </section>
+        ) : null}
         <section className="panel customer-detail" aria-labelledby="customer-history-title">
           <div className="panel__heading">
             <div>
@@ -348,4 +498,8 @@ export function CustomersPage() {
 function getErrorMessage(error: unknown) {
   if (error instanceof ApiError || error instanceof Error) return error.message;
   return "Não foi possível carregar os dados dos clientes.";
+}
+
+function formValue(values: FormData, name: string) {
+  return String(values.get(name) ?? "").trim();
 }

@@ -173,6 +173,103 @@
   background: var(--company-accent);
 }
 
+.customer-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.customers-edit-link,
+.customer-edit-form__actions button {
+  display: inline-flex;
+  min-height: 2.6rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--company-accent);
+  border-radius: 0.6rem;
+  color: #fff;
+  background: var(--company-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.customers-edit-link:hover:not(:disabled),
+.customer-edit-form__actions button[type="submit"]:hover:not(:disabled) {
+  background: var(--company-accent-dark);
+}
+
+.customers-edit-link:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.customer-edit-panel {
+  margin-bottom: 1rem;
+}
+
+.customer-edit-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem 1rem;
+  padding: 0 1.25rem 1.25rem;
+}
+
+.customer-edit-form label {
+  display: grid;
+  gap: 0.35rem;
+  color: #536978;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.customer-edit-form input,
+.customer-edit-form textarea {
+  width: 100%;
+  min-height: 2.65rem;
+  box-sizing: border-box;
+  padding: 0.62rem 0.75rem;
+  border: 1px solid #dce5e9;
+  border-radius: 0.55rem;
+  color: #273d4c;
+  background: #fff;
+  font: inherit;
+  font-weight: 450;
+  resize: vertical;
+}
+
+.customer-edit-form input:focus-visible,
+.customer-edit-form textarea:focus-visible {
+  outline: 3px solid #65b9c1;
+  outline-offset: 2px;
+}
+
+.customer-edit-form__notes,
+.customer-edit-form__actions {
+  grid-column: 1 / -1;
+}
+
+.customer-edit-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.35rem;
+}
+
+.customer-edit-form__actions .customers-back-link {
+  color: var(--company-accent-dark);
+  background: #fff;
+}
+
+.customers-message--success {
+  color: #34745c;
+  border-radius: 0.6rem;
+  background: #edf8f3;
+}
+
 .customers-create-link:hover {
   background: var(--company-accent-dark);
 }
@@ -233,6 +330,15 @@
 @media (max-width: 760px) {
   .customers-list {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .customer-edit-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .customer-edit-form__notes,
+  .customer-edit-form__actions {
+    grid-column: 1;
   }
 
   .customer-history-item {
