@@ -521,6 +521,7 @@ export class JsonIdentityRepository implements ApplicationRepository {
     companyId: string,
     entryId: string,
     status: "pending" | "paid",
+    paidAt: string | null,
     serviceHistory?: CustomerServiceHistory,
   ) {
     await this.mutate((store) => {
@@ -535,6 +536,7 @@ export class JsonIdentityRepository implements ApplicationRepository {
         );
       }
       entry.status = status;
+      entry.paidAt = paidAt;
       if (
         serviceHistory &&
         !store.customerServiceHistory.some(

@@ -429,6 +429,12 @@ const tenantMigrations: Migration[] = [
        CHECK (warranty_days IS NULL OR warranty_days BETWEEN 1 AND 3650)`,
     ],
   },
+  {
+    version: "016_financial_entry_paid_at",
+    statements: [
+      "ALTER TABLE financial_entries ADD COLUMN paid_at timestamptz",
+    ],
+  },
 ];
 
 export async function applyControlPlaneMigrations(pool: Pool) {

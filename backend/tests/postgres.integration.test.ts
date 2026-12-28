@@ -161,6 +161,7 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
         kind: "income",
         category: "service",
         status: "pending",
+        paidAt: null,
         amount: 400,
         dueDate: now.slice(0, 10),
         paymentMethod: null,

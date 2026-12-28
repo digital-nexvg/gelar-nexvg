@@ -89,6 +89,7 @@ export const financialEntrySchema = z.object({
   kind: z.enum(["income", "expense"]),
   category: z.enum(["service", "parts", "transport", "utilities", "other"]),
   status: z.enum(["pending", "paid"]),
+  paidAt: z.string().datetime().nullable().default(null),
   amount: z.number().positive().max(1_000_000_000),
   dueDate: dateSchema,
   serviceDate: dateSchema.nullable().default(null),

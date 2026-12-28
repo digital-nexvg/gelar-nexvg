@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useOutletContext } from "react-router-dom";
 import { MetricCard } from "../../components/MetricCard";
 import { PageHeader } from "../../components/PageHeader";
@@ -38,14 +38,42 @@ function formatDate(value: string) {
   }).format(new Date(year, month - 1, day));
 }
 
+function formatLongDate(value: string) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("pt-BR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(new Date(year, month - 1, day));
+}
+
+function getLocalDateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function shiftDate(value: string, days: number) {
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  date.setDate(date.getDate() + days);
+  return getLocalDateKey(date);
+}
+
+function sumAmounts(entries: FinanceEntry[]) {
+  return entries.reduce((total, entry) => total + entry.amount, 0);
+}
+
 export function FinancialPage() {
   const sessionUser = useOutletContext<CompanySessionUser>();
   const isAutomotive = sessionUser.company.segment === "automotive";
   const isAesthetics = sessionUser.company.segment === "aesthetics";
+  const today = getLocalDateKey(new Date());
   const [activeView, setActiveView] = useState<FinanceView>("receivables");
-  const [selectedMonth, setSelectedMonth] = useState(
-    () => new Date().toISOString().slice(0, 7),
-  );
+  const [selectedMonth, setSelectedMonth] = useState(today.slice(0, 7));
+  const [monthDraft, setMonthDraft] = useState(today.slice(0, 7));
+  const [selectedDay, setSelectedDay] = useState(today);
   const [entries, setEntries] = useState<FinanceEntry[]>([]);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [summaryMonth, setSummaryMonth] = useState("");
@@ -107,6 +135,28 @@ export function FinancialPage() {
             ? entry.kind === "income"
             : entry.kind === "expense",
         );
+  const dailyEntries = entries
+    .filter(
+      (entry) =>
+        entry.status === "paid" &&
+        entry.paidAt !== null &&
+        getLocalDateKey(new Date(entry.paidAt)) === selectedDay,
+    )
+    .sort((left, right) =>
+      (right.paidAt ?? "").localeCompare(left.paidAt ?? ""),
+    );
+  const dailyIncome = sumAmounts(
+    dailyEntries.filter((entry) => entry.kind === "income"),
+  );
+  const dailyExpenses = sumAmounts(
+    dailyEntries.filter((entry) => entry.kind === "expense"),
+  );
+  const dailyBalance = dailyIncome - dailyExpenses;
+
+  function applyMonthFilter(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSelectedMonth(monthDraft);
+  }
 
   async function markAsPaid(entryId: string) {
     setUpdatingId(entryId);
@@ -162,19 +212,149 @@ export function FinancialPage() {
         }
       />
 
-      <div className="finance-month-filter">
+      <form className="finance-month-filter" onSubmit={applyMonthFilter}>
         <label htmlFor="finance-month">Mês de referência</label>
         <input
           id="finance-month"
-          onChange={(event) => setSelectedMonth(event.target.value)}
+          onChange={(event) => setMonthDraft(event.target.value)}
+          required
           type="month"
-          value={selectedMonth}
+          value={monthDraft}
         />
+        <button className="finance-filter-button" type="submit">
+          Filtrar mês
+        </button>
         <span>
-          Por vencimento, incluindo lançamentos pendentes. Os resultados são
-          atualizados conforme os lançamentos mudam.
+          O resumo e a lista abaixo consideram o vencimento dos lançamentos.
         </span>
-      </div>
+      </form>
+
+      <section
+        className="finance-daily-card"
+        aria-labelledby="finance-daily-title"
+      >
+        <div className="finance-daily-card__heading">
+          <div>
+            <span className="finance-daily-card__eyebrow">
+              Valores confirmados
+            </span>
+            <h2 id="finance-daily-title">Movimentação do dia</h2>
+            <p>{formatLongDate(selectedDay)}</p>
+          </div>
+          <div className="finance-daily-card__filter">
+            <button
+              aria-label="Consultar o dia anterior"
+              onClick={() => setSelectedDay((day) => shiftDate(day, -1))}
+              type="button"
+            >
+              Dia anterior
+            </button>
+            <label htmlFor="finance-day">Data da transação</label>
+            <input
+              id="finance-day"
+              onChange={(event) => {
+                if (event.target.value) setSelectedDay(event.target.value);
+              }}
+              required
+              type="date"
+              value={selectedDay}
+            />
+            {selectedDay !== today ? (
+              <button onClick={() => setSelectedDay(today)} type="button">
+                Hoje
+              </button>
+            ) : null}
+          </div>
+        </div>
+        <div className="finance-daily-card__metrics">
+          <div className="finance-daily-card__featured">
+            <span>Faturamento recebido</span>
+            <strong>{currency.format(dailyIncome)}</strong>
+          </div>
+          <div>
+            <span>Despesas pagas</span>
+            <strong>{currency.format(dailyExpenses)}</strong>
+          </div>
+          <div>
+            <span>Saldo do dia</span>
+            <strong>{currency.format(dailyBalance)}</strong>
+          </div>
+          <div>
+            <span>Transações</span>
+            <strong>{dailyEntries.length}</strong>
+          </div>
+        </div>
+      </section>
+
+      <section
+        className="panel data-panel"
+        aria-labelledby="finance-daily-transactions-title"
+      >
+        <div className="panel__heading">
+          <div>
+            <h2 id="finance-daily-transactions-title">
+              Transações de {formatDate(selectedDay)}
+            </h2>
+            <p>Receitas e despesas confirmadas como pagas nesta data.</p>
+          </div>
+          <span className="panel__count">{dailyEntries.length} transações</span>
+        </div>
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Transação</th>
+                <th scope="col">Cliente / fornecedor</th>
+                <th scope="col">Movimento</th>
+                <th scope="col" className="data-table__numeric">
+                  Valor
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {dailyEntries.map((entry) => (
+                <tr key={entry.id}>
+                  <td className="table-primary">{entry.description}</td>
+                  <td>{entry.counterparty}</td>
+                  <td>
+                    <span
+                      className={`movement-kind movement-kind--${entry.kind === "income" ? "in" : "out"}`}
+                    >
+                      {entry.kind === "income" ? "Receita" : "Despesa"}
+                    </span>
+                  </td>
+                  <td
+                    className={`data-table__numeric table-amount${
+                      entry.kind === "expense" ? " table-amount--out" : ""
+                    }`}
+                  >
+                    {entry.kind === "expense" ? "− " : ""}
+                    {currency.format(entry.amount)}
+                  </td>
+                </tr>
+              ))}
+              {loading ? (
+                <tr>
+                  <td className="table-empty" colSpan={4}>
+                    Carregando transações...
+                  </td>
+                </tr>
+              ) : null}
+              {!loading && dailyEntries.length === 0 ? (
+                <tr>
+                  <td className="table-empty" colSpan={4}>
+                    Nenhuma transação paga registrada nesta data.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+        <p className="panel__footnote">
+          Pagamentos confirmados antes deste registro não têm data de pagamento
+          disponível para consulta diária.
+        </p>
+      </section>
 
       <section
         className="metrics-grid metrics-grid--five"

@@ -30,6 +30,7 @@ export type FinanceEntry = {
   kind: "income" | "expense";
   category: "service" | "parts" | "transport" | "utilities" | "other";
   status: "pending" | "paid" | "overdue";
+  paidAt: string | null;
   amount: number;
   dueDate: string;
   serviceDate: string | null;
@@ -56,6 +57,7 @@ export type FinanceEntryInput = Omit<
   FinanceEntry,
   | "id"
   | "status"
+  | "paidAt"
   | "createdAt"
   | "counterparty"
   | "serviceOrder"

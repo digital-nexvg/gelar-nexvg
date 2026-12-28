@@ -120,6 +120,7 @@ export class OperationalService {
       kind: input.kind,
       category: input.category,
       status: "pending",
+      paidAt: null,
       amount: input.amount,
       dueDate: input.dueDate,
       serviceDate: input.serviceDate,
@@ -164,6 +165,10 @@ export class OperationalService {
       );
     }
 
+    const paidAt =
+      status === "paid"
+        ? entry.paidAt ?? new Date().toISOString()
+        : null;
     let serviceHistory: CustomerServiceHistory | undefined;
     if (
       status === "paid" &&
@@ -191,7 +196,10 @@ export class OperationalService {
         );
       }
       if (order || (entry.category === "service" && entry.serviceDate)) {
-        serviceHistory = createCustomerServiceHistory(entry, order);
+        serviceHistory = createCustomerServiceHistory(
+          { ...entry, paidAt },
+          order,
+        );
       }
     }
 
@@ -199,6 +207,7 @@ export class OperationalService {
       companyId,
       entryId,
       status,
+      paidAt,
       serviceHistory,
     );
   }
@@ -568,7 +577,7 @@ function createCustomerServiceHistory(
     serviceType: order?.serviceType ?? null,
     description: entry.description,
     amount: entry.amount,
-    paidAt: new Date().toISOString(),
+    paidAt: entry.paidAt ?? new Date().toISOString(),
   };
 }
 

@@ -809,13 +809,14 @@ export class PostgresRepository implements ApplicationRepository {
     companyId: string,
     entryId: string,
     status: "pending" | "paid",
+    paidAt: string | null,
     serviceHistory?: CustomerServiceHistory,
   ) {
     const pool = await this.tenantPool(companyId);
     await withTransaction(pool, async (client) => {
       const result = await client.query(
-        "UPDATE financial_entries SET status = $2 WHERE id = $1",
-        [entryId, status],
+        "UPDATE financial_entries SET status = $2, paid_at = $3 WHERE id = $1",
+        [entryId, status, paidAt],
       );
       if (result.rowCount === 0) {
         throw new AppError(
@@ -1805,6 +1806,7 @@ type FinancialEntryRow = TenantRow & {
   kind: string;
   category: string;
   status: string;
+  paid_at: Date | string | null;
   amount: string | number;
   due_date: Date | string;
   service_date: Date | string | null;
@@ -2054,6 +2056,7 @@ function mapFinancialEntry(
     kind: row.kind as FinancialEntry["kind"],
     category: row.category as FinancialEntry["category"],
     status: row.status as FinancialEntry["status"],
+    paidAt: row.paid_at === null ? null : toTimestamp(row.paid_at),
     amount: Number(row.amount),
     dueDate: toDateKey(row.due_date),
     serviceDate: row.service_date === null ? null : toDateKey(row.service_date),
@@ -2250,8 +2253,8 @@ async function insertFinancialEntry(
     `INSERT INTO financial_entries (
       id, customer_id, counterparty, description, kind, category, status,
       amount, due_date, service_date, payment_method, service_order,
-      service_order_id, created_at
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+      service_order_id, created_at, paid_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
     ${ignoreConflict ? "ON CONFLICT (id) DO NOTHING" : ""}`,
     [
       entry.id,
@@ -2268,6 +2271,7 @@ async function insertFinancialEntry(
       entry.serviceOrder,
       entry.serviceOrderId,
       entry.createdAt,
+      entry.paidAt,
     ],
   );
 }

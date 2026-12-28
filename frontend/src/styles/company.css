@@ -336,6 +336,149 @@
   font: inherit;
 }
 
+.finance-filter-button {
+  min-height: 2.5rem;
+  padding: 0.45rem 0.8rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: #fff;
+  background: var(--company-accent-dark);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.finance-filter-button:hover {
+  background: var(--company-accent);
+}
+
+.finance-filter-button:focus-visible,
+.finance-daily-card__filter button:focus-visible,
+.finance-daily-card__filter input:focus-visible {
+  outline: 3px solid #65b9c1;
+  outline-offset: 2px;
+}
+
+.finance-daily-card {
+  display: grid;
+  gap: 1.4rem;
+  padding: 1.4rem;
+  border-radius: 0.9rem;
+  color: #f3fbfc;
+  background:
+    radial-gradient(ellipse at 86% 0%, rgb(90 187 190 / 28%), transparent 42%),
+    linear-gradient(125deg, #123f4a, #087e8b);
+  box-shadow: 0 0.6rem 1.5rem rgb(20 62 71 / 12%);
+}
+
+.finance-daily-card__heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.25rem;
+}
+
+.finance-daily-card__eyebrow {
+  color: #b6e2e4;
+  font-size: 0.67rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.finance-daily-card__heading h2 {
+  margin: 0.2rem 0 0;
+  color: #fff;
+  font-size: 1.15rem;
+}
+
+.finance-daily-card__heading p {
+  margin: 0.25rem 0 0;
+  color: #c0dcde;
+  font-size: 0.75rem;
+}
+
+.finance-daily-card__filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+.finance-daily-card__filter label {
+  color: #c0dcde;
+  font-size: 0.68rem;
+  font-weight: 650;
+}
+
+.finance-daily-card__filter input,
+.finance-daily-card__filter button {
+  min-height: 2.25rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid rgb(222 246 247 / 35%);
+  border-radius: 0.45rem;
+  color: #fff;
+  background: rgb(255 255 255 / 10%);
+  font: inherit;
+  font-size: 0.7rem;
+}
+
+.finance-daily-card__filter input {
+  color-scheme: dark;
+}
+
+.finance-daily-card__filter button {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.finance-daily-card__filter button:hover {
+  background: rgb(255 255 255 / 20%);
+}
+
+.finance-daily-card__metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(7rem, 1fr));
+  gap: 0.65rem;
+}
+
+.finance-daily-card__metrics > div {
+  display: grid;
+  align-content: center;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid rgb(222 246 247 / 17%);
+  border-radius: 0.65rem;
+  background: rgb(255 255 255 / 8%);
+}
+
+.finance-daily-card__metrics span {
+  color: #c0dcde;
+  font-size: 0.68rem;
+  font-weight: 650;
+}
+
+.finance-daily-card__metrics strong {
+  overflow: hidden;
+  color: #fff;
+  font-size: clamp(1rem, 2vw, 1.35rem);
+  letter-spacing: -0.035em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.finance-daily-card__metrics .finance-daily-card__featured {
+  border-color: rgb(205 248 219 / 35%);
+  background: rgb(255 255 255 / 14%);
+}
+
+.finance-daily-card__featured strong {
+  font-size: clamp(1.4rem, 3vw, 2rem);
+}
+
 .metric-card {
   display: grid;
   min-width: 0;
@@ -1297,6 +1440,18 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .finance-daily-card__heading {
+    flex-direction: column;
+  }
+
+  .finance-daily-card__filter {
+    justify-content: flex-start;
+  }
+
+  .finance-daily-card__metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .order-detail__body {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1311,6 +1466,18 @@
 }
 
 @media (max-width: 540px) {
+  .finance-month-filter > span {
+    flex-basis: 100%;
+  }
+
+  .finance-daily-card {
+    padding: 1rem;
+  }
+
+  .finance-daily-card__metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .company-header__company {
     display: none;
   }

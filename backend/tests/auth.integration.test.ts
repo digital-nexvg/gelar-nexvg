@@ -524,6 +524,14 @@ describe("authentication and company access", () => {
       .patch(`/api/v1/client/financial-entries/${financialEntry.body.entry.id}/status`)
       .send({ status: "paid" })
       .expect(204);
+    const paidEntryList = await clientAgent
+      .get("/api/v1/client/financial-entries")
+      .expect(200);
+    const paidEntry = paidEntryList.body.entries.find(
+      (entry: { id: string }) => entry.id === financialEntry.body.entry.id,
+    );
+    expect(Date.parse(paidEntry.paidAt)).not.toBeNaN();
+    const paidAt = paidEntry.paidAt;
     const customerServiceHistory = await clientAgent
       .get(`/api/v1/client/customers/${createdCustomer.body.customer.id}/service-history`)
       .expect(200);
@@ -544,6 +552,14 @@ describe("authentication and company access", () => {
       .patch(`/api/v1/client/financial-entries/${financialEntry.body.entry.id}/status`)
       .send({ status: "paid" })
       .expect(204);
+    const repeatedPayment = await clientAgent
+      .get("/api/v1/client/financial-entries")
+      .expect(200);
+    expect(
+      repeatedPayment.body.entries.find(
+        (entry: { id: string }) => entry.id === financialEntry.body.entry.id,
+      ).paidAt,
+    ).toBe(paidAt);
     const unchangedServiceHistory = await clientAgent
       .get(`/api/v1/client/customers/${createdCustomer.body.customer.id}/service-history`)
       .expect(200);
@@ -598,6 +614,7 @@ describe("authentication and company access", () => {
         kind: "income",
         category: "service",
         status: "paid",
+        paidAt: null,
         amount: 800,
         dueDate: today,
         paymentMethod: null,
