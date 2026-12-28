@@ -47,6 +47,7 @@ export function createOperationalController(service: OperationalService) {
       request: Request,
       response: Parameters<RequestHandler>[1],
     ) => {
+      response.set("Cache-Control", "no-store");
       response.json({
         entries: await service.listFinancialEntries(getCompanyId(request)),
       });

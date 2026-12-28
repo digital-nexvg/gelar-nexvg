@@ -243,6 +243,7 @@ export const operationsApi = {
   async getFinancialEntries() {
     const response = await apiRequest<{ entries: FinanceEntry[] }>(
       "/client/financial-entries",
+      { cache: "no-store" },
     );
     return response.entries;
   },

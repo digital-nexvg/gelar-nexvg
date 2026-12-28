@@ -128,13 +128,18 @@ export function FinancialPage() {
     : [];
   const monthSummary = summaryMonth === selectedMonth ? summary : null;
   const visibleEntries =
-    activeView === "cashflow"
-      ? monthEntries
-      : monthEntries.filter((entry) =>
-          activeView === "receivables"
-            ? entry.kind === "income"
-            : entry.kind === "expense",
-        );
+    activeView === "receivables"
+      ? entries.filter(
+          (entry) =>
+            entry.kind === "income" &&
+            (entry.status === "paid"
+              ? entry.paidAt !== null &&
+                getLocalDateKey(new Date(entry.paidAt)) === selectedDay
+              : entry.dueDate.startsWith(`${selectedMonth}-`)),
+        )
+      : activeView === "cashflow"
+        ? monthEntries
+        : monthEntries.filter((entry) => entry.kind === "expense");
   const dailyEntries = entries
     .filter(
       (entry) =>
@@ -415,7 +420,9 @@ export function FinancialPage() {
             <p>
               {activeView === "cashflow"
                 ? "Entradas e saídas cadastradas."
-                : "Lançamentos e respectivos vencimentos."}
+                : activeView === "receivables"
+                  ? "Pendentes do mês de referência e recebimentos pagos na data selecionada."
+                  : "Lançamentos e respectivos vencimentos."}
             </p>
           </div>
           <span className="panel__count">

@@ -527,6 +527,7 @@ describe("authentication and company access", () => {
     const paidEntryList = await clientAgent
       .get("/api/v1/client/financial-entries")
       .expect(200);
+    expect(paidEntryList.headers["cache-control"]).toBe("no-store");
     const paidEntry = paidEntryList.body.entries.find(
       (entry: { id: string }) => entry.id === financialEntry.body.entry.id,
     );
