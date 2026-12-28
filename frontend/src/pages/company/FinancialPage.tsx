@@ -205,8 +205,10 @@ export function FinancialPage() {
         entryId,
         "paid",
       );
-      if (!result.paidAt) {
-        throw new Error("O servidor não retornou a data de confirmação do pagamento.");
+      if (!result?.paidAt) {
+        throw new Error(
+          "O servidor publicado não registrou a data do pagamento. Atualize o backend e registre o pagamento novamente.",
+        );
       }
       const paidAt = result.paidAt;
       setSelectedDay(getLocalDateKey(new Date(paidAt)));
@@ -383,6 +385,18 @@ export function FinancialPage() {
                       </span>
                       <span>{getDailyActivity(entry, selectedDay)}</span>
                       <StatusBadge status={statusLabels[entry.status]} />
+                      {entry.status === "paid" && !entry.paidAt ? (
+                        <button
+                          className="finance-mark-paid"
+                          disabled={updatingId === entry.id}
+                          onClick={() => void markAsPaid(entry.id)}
+                          type="button"
+                        >
+                          {updatingId === entry.id
+                            ? "Salvando..."
+                            : "Registrar pagamento hoje"}
+                        </button>
+                      ) : null}
                     </div>
                   </td>
                   <td
@@ -412,9 +426,14 @@ export function FinancialPage() {
             </tbody>
           </table>
         </div>
+        {error ? (
+          <p className="module-request-error" role="alert">
+            {error}
+          </p>
+        ) : null}
         <p className="panel__footnote">
-          Pagamentos confirmados antes deste registro não têm data de pagamento
-          disponível para consulta diária.
+          Lançamentos pagos sem data não somam no card. Use “Registrar pagamento
+          hoje” somente se o valor foi transacionado hoje.
         </p>
       </section>
 
