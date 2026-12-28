@@ -479,6 +479,13 @@
   font-size: clamp(1.4rem, 3vw, 2rem);
 }
 
+.finance-daily-activity {
+  display: grid;
+  justify-items: start;
+  gap: 0.3rem;
+  font-size: 0.67rem;
+}
+
 .metric-card {
   display: grid;
   min-width: 0;

@@ -520,10 +520,12 @@ describe("authentication and company access", () => {
       .expect(200);
     expect(emptyCustomerServiceHistory.body.history).toHaveLength(0);
 
-    await clientAgent
+    const paymentConfirmation = await clientAgent
       .patch(`/api/v1/client/financial-entries/${financialEntry.body.entry.id}/status`)
       .send({ status: "paid" })
-      .expect(204);
+      .expect(200);
+    expect(Date.parse(paymentConfirmation.body.paidAt)).not.toBeNaN();
+    const paidAt = paymentConfirmation.body.paidAt;
     const paidEntryList = await clientAgent
       .get("/api/v1/client/financial-entries")
       .expect(200);
@@ -532,7 +534,7 @@ describe("authentication and company access", () => {
       (entry: { id: string }) => entry.id === financialEntry.body.entry.id,
     );
     expect(Date.parse(paidEntry.paidAt)).not.toBeNaN();
-    const paidAt = paidEntry.paidAt;
+    expect(paidEntry.paidAt).toBe(paidAt);
     const customerServiceHistory = await clientAgent
       .get(`/api/v1/client/customers/${createdCustomer.body.customer.id}/service-history`)
       .expect(200);
@@ -549,10 +551,11 @@ describe("authentication and company access", () => {
       },
     ]);
 
-    await clientAgent
+    const repeatedConfirmation = await clientAgent
       .patch(`/api/v1/client/financial-entries/${financialEntry.body.entry.id}/status`)
       .send({ status: "paid" })
-      .expect(204);
+      .expect(200);
+    expect(repeatedConfirmation.body.paidAt).toBe(paidAt);
     const repeatedPayment = await clientAgent
       .get("/api/v1/client/financial-entries")
       .expect(200);
@@ -584,7 +587,7 @@ describe("authentication and company access", () => {
     await clientAgent
       .patch(`/api/v1/client/financial-entries/${serviceWithoutOrder.body.entry.id}/status`)
       .send({ status: "paid" })
-      .expect(204);
+      .expect(200);
     const historyWithoutOrder = await clientAgent
       .get(`/api/v1/client/customers/${createdCustomer.body.customer.id}/service-history`)
       .expect(200);

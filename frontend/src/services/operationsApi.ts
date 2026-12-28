@@ -254,11 +254,15 @@ export const operationsApi = {
     );
     return response.entry;
   },
-  updateFinancialEntryStatus(id: string, status: "pending" | "paid") {
-    return apiRequest<void>(`/client/financial-entries/${id}/status`, {
-      method: "PATCH",
-      ...jsonBody({ status }),
-    });
+  async updateFinancialEntryStatus(id: string, status: "pending" | "paid") {
+    const response = await apiRequest<{ paidAt: string | null }>(
+      `/client/financial-entries/${id}/status`,
+      {
+        method: "PATCH",
+        ...jsonBody({ status }),
+      },
+    );
+    return response;
   },
   updateFinancialEntryServiceDate(id: string, serviceDate: string) {
     return apiRequest<void>(`/client/financial-entries/${id}/service-date`, {

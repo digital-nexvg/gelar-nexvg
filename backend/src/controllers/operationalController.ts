@@ -66,12 +66,12 @@ export function createOperationalController(service: OperationalService) {
       request: Request,
       response: Parameters<RequestHandler>[1],
     ) => {
-      await service.updateFinancialEntryStatus(
+      const result = await service.updateFinancialEntryStatus(
         getCompanyId(request),
         routeId(request, "entryId"),
         request.body.status,
       );
-      response.status(204).end();
+      response.json(result);
     },
     updateFinancialEntryServiceDate: async (
       request: Request,

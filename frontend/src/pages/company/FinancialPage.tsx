@@ -61,6 +61,30 @@ function shiftDate(value: string, days: number) {
   return getLocalDateKey(date);
 }
 
+function isOnDate(value: string | null, day: string) {
+  return value !== null && getLocalDateKey(new Date(value)) === day;
+}
+
+function getDailyActivity(entry: FinanceEntry, day: string) {
+  const createdToday = isOnDate(entry.createdAt, day);
+  const paidToday = entry.status === "paid" && isOnDate(entry.paidAt, day);
+
+  if (createdToday && paidToday) return "Cadastrada e paga";
+  if (paidToday) {
+    return entry.kind === "income"
+      ? "Recebimento confirmado"
+      : "Despesa paga";
+  }
+  return "Lançamento cadastrado";
+}
+
+function getDailyActivityTime(entry: FinanceEntry, day: string) {
+  if (entry.status === "paid" && isOnDate(entry.paidAt, day)) {
+    return entry.paidAt ?? entry.createdAt;
+  }
+  return entry.createdAt;
+}
+
 function sumAmounts(entries: FinanceEntry[]) {
   return entries.reduce((total, entry) => total + entry.amount, 0);
 }
@@ -140,21 +164,31 @@ export function FinancialPage() {
       : activeView === "cashflow"
         ? monthEntries
         : monthEntries.filter((entry) => entry.kind === "expense");
-  const dailyEntries = entries
+  const dailyPaidEntries = entries
     .filter(
       (entry) =>
         entry.status === "paid" &&
-        entry.paidAt !== null &&
-        getLocalDateKey(new Date(entry.paidAt)) === selectedDay,
+        isOnDate(entry.paidAt, selectedDay),
     )
     .sort((left, right) =>
       (right.paidAt ?? "").localeCompare(left.paidAt ?? ""),
     );
+  const dailyTransactions = entries
+    .filter(
+      (entry) =>
+        getLocalDateKey(new Date(entry.createdAt)) === selectedDay ||
+        (entry.status === "paid" && isOnDate(entry.paidAt, selectedDay)),
+    )
+    .sort((left, right) =>
+      getDailyActivityTime(right, selectedDay).localeCompare(
+        getDailyActivityTime(left, selectedDay),
+      ),
+    );
   const dailyIncome = sumAmounts(
-    dailyEntries.filter((entry) => entry.kind === "income"),
+    dailyPaidEntries.filter((entry) => entry.kind === "income"),
   );
   const dailyExpenses = sumAmounts(
-    dailyEntries.filter((entry) => entry.kind === "expense"),
+    dailyPaidEntries.filter((entry) => entry.kind === "expense"),
   );
   const dailyBalance = dailyIncome - dailyExpenses;
 
@@ -167,8 +201,14 @@ export function FinancialPage() {
     setUpdatingId(entryId);
     setError("");
     try {
-      const paidAt = new Date().toISOString();
-      await operationsApi.updateFinancialEntryStatus(entryId, "paid");
+      const result = await operationsApi.updateFinancialEntryStatus(
+        entryId,
+        "paid",
+      );
+      if (!result.paidAt) {
+        throw new Error("O servidor não retornou a data de confirmação do pagamento.");
+      }
+      const paidAt = result.paidAt;
       setSelectedDay(getLocalDateKey(new Date(paidAt)));
       setEntries((currentEntries) =>
         currentEntries.map((entry) =>
@@ -294,8 +334,8 @@ export function FinancialPage() {
             <strong>{currency.format(dailyBalance)}</strong>
           </div>
           <div>
-            <span>Transações</span>
-            <strong>{dailyEntries.length}</strong>
+            <span>Registros do dia</span>
+            <strong>{dailyTransactions.length}</strong>
           </div>
         </div>
       </section>
@@ -309,9 +349,13 @@ export function FinancialPage() {
             <h2 id="finance-daily-transactions-title">
               Transações de {formatDate(selectedDay)}
             </h2>
-            <p>Receitas e despesas confirmadas como pagas nesta data.</p>
+            <p>
+              Lançamentos criados ou pagamentos confirmados nesta data.
+            </p>
           </div>
-          <span className="panel__count">{dailyEntries.length} transações</span>
+          <span className="panel__count">
+            {dailyTransactions.length} transações
+          </span>
         </div>
         <div className="table-scroll">
           <table className="data-table">
@@ -326,16 +370,20 @@ export function FinancialPage() {
               </tr>
             </thead>
             <tbody>
-              {dailyEntries.map((entry) => (
+              {dailyTransactions.map((entry) => (
                 <tr key={entry.id}>
                   <td className="table-primary">{entry.description}</td>
                   <td>{entry.counterparty}</td>
                   <td>
-                    <span
-                      className={`movement-kind movement-kind--${entry.kind === "income" ? "in" : "out"}`}
-                    >
-                      {entry.kind === "income" ? "Receita" : "Despesa"}
-                    </span>
+                    <div className="finance-daily-activity">
+                      <span
+                        className={`movement-kind movement-kind--${entry.kind === "income" ? "in" : "out"}`}
+                      >
+                        {entry.kind === "income" ? "Receita" : "Despesa"}
+                      </span>
+                      <span>{getDailyActivity(entry, selectedDay)}</span>
+                      <StatusBadge status={statusLabels[entry.status]} />
+                    </div>
                   </td>
                   <td
                     className={`data-table__numeric table-amount${
@@ -354,10 +402,10 @@ export function FinancialPage() {
                   </td>
                 </tr>
               ) : null}
-              {!loading && dailyEntries.length === 0 ? (
+              {!loading && dailyTransactions.length === 0 ? (
                 <tr>
                   <td className="table-empty" colSpan={4}>
-                    Nenhuma transação paga registrada nesta data.
+                    Nenhuma transação cadastrada ou paga nesta data.
                   </td>
                 </tr>
               ) : null}

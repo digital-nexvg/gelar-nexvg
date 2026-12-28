@@ -203,13 +203,14 @@ export class OperationalService {
       }
     }
 
-    return this.repository.updateFinancialEntryStatus(
+    await this.repository.updateFinancialEntryStatus(
       companyId,
       entryId,
       status,
       paidAt,
       serviceHistory,
     );
+    return { paidAt };
   }
 
   async updateFinancialEntryServiceDate(
