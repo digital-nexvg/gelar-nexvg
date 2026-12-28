@@ -66,6 +66,10 @@ function isOnDate(value: string | null, day: string) {
   return value !== null && getLocalDateKey(new Date(value)) === day;
 }
 
+function isDueExpense(entry: FinanceEntry, day: string) {
+  return entry.kind === "expense" && entry.dueDate === day;
+}
+
 function getDailyActivity(entry: FinanceEntry, day: string) {
   const createdToday = isOnDate(entry.createdAt, day);
   const paidToday = entry.status === "paid" && isOnDate(entry.paidAt, day);
@@ -75,6 +79,11 @@ function getDailyActivity(entry: FinanceEntry, day: string) {
     return entry.kind === "income"
       ? "Recebimento confirmado"
       : "Despesa paga";
+  }
+  if (isDueExpense(entry, day)) {
+    return entry.status === "paid" && entry.paidAt
+      ? `Vencimento · paga em ${formatDate(getLocalDateKey(new Date(entry.paidAt)))}`
+      : "Vencimento";
   }
   return "Lançamento cadastrado";
 }
@@ -165,7 +174,13 @@ export function FinancialPage() {
         )
       : activeView === "cashflow"
         ? monthEntries
-        : monthEntries.filter((entry) => entry.kind === "expense");
+        : entries
+            .filter(
+              (entry) =>
+                entry.kind === "expense" &&
+                (entry.status !== "paid" || isOnDate(entry.paidAt, selectedDay)),
+            )
+            .sort((left, right) => left.dueDate.localeCompare(right.dueDate));
   const dailyPaidEntries = entries
     .filter(
       (entry) =>
@@ -179,6 +194,7 @@ export function FinancialPage() {
     .filter(
       (entry) =>
         getLocalDateKey(new Date(entry.createdAt)) === selectedDay ||
+        isDueExpense(entry, selectedDay) ||
         (entry.status === "paid" && isOnDate(entry.paidAt, selectedDay)),
     )
     .sort((left, right) =>
@@ -283,7 +299,8 @@ export function FinancialPage() {
           Filtrar mês
         </button>
         <span>
-          O resumo e a lista abaixo consideram o vencimento dos lançamentos.
+          O resumo, o fluxo de caixa e os recebimentos pendentes consideram o
+          vencimento dos lançamentos.
         </span>
       </form>
 
@@ -354,7 +371,8 @@ export function FinancialPage() {
               Transações de {formatDate(selectedDay)}
             </h2>
             <p>
-              Lançamentos criados ou pagamentos confirmados nesta data.
+              Lançamentos criados, despesas com vencimento e pagamentos
+              confirmados nesta data.
             </p>
           </div>
           <span className="panel__count">
@@ -420,7 +438,7 @@ export function FinancialPage() {
               {!loading && dailyTransactions.length === 0 ? (
                 <tr>
                   <td className="table-empty" colSpan={5}>
-                    Nenhuma transação cadastrada ou paga nesta data.
+                    Nenhuma transação nesta data.
                   </td>
                 </tr>
               ) : null}
@@ -494,7 +512,7 @@ export function FinancialPage() {
                 ? "Entradas e saídas cadastradas."
                 : activeView === "receivables"
                   ? "Pendentes do mês de referência e recebimentos pagos na data selecionada."
-                  : "Lançamentos e respectivos vencimentos."}
+                  : "Todas as despesas pendentes e as pagas na data selecionada."}
             </p>
           </div>
           <span className="panel__count">
@@ -675,7 +693,9 @@ export function FinancialPage() {
           </table>
         </div>
         <p className="panel__footnote">
-          Os lançamentos do mês selecionado permanecem disponíveis para consulta.
+          {activeView === "payables"
+            ? "Despesas pendentes permanecem na lista, de qualquer mês, até serem marcadas como pagas."
+            : "Os lançamentos do mês selecionado permanecem disponíveis para consulta."}
         </p>
       </section>
       {editingEntry ? (
