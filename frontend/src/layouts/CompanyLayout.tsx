@@ -2,6 +2,7 @@ import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { Brand } from "../components/Brand";
 import { Button } from "../components/Button";
+import { CompanyLogo } from "../components/CompanyLogo";
 import { ModuleIcon, type ModuleIconName } from "../components/ModuleIcon";
 import {
   COMPANY_ROUTES,
@@ -71,19 +72,17 @@ export function CompanyLayout() {
           <div className="company-header__identity">
             <div className="company-header__company">
               <span className="company-header__caption">Unidade ativa</span>
-              {sessionUser.company.segment === "climatization" &&
-              sessionUser.company.logoDataUrl ? (
-                <img
-                  alt={sessionUser.company.name}
+              {sessionUser.company.logoDataUrl ? (
+                <CompanyLogo
+                  companyName={sessionUser.company.name}
                   className="company-header__logo"
-                  src={sessionUser.company.logoDataUrl}
+                  logoDataUrl={sessionUser.company.logoDataUrl}
                 />
               ) : (
                 <strong>{sessionUser.company.name}</strong>
               )}
             </div>
-            {sessionUser.company.segment === "climatization" &&
-            sessionUser.company.logoDataUrl ? null : (
+            {sessionUser.company.logoDataUrl ? null : (
               <span
                 className="company-header__avatar"
                 aria-label={sessionUser.company.name}

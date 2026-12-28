@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
+import { CompanyLogo } from "../components/CompanyLogo";
 import { MetricCard } from "../components/MetricCard";
 import { ModuleIcon } from "../components/ModuleIcon";
 import { PageHeader } from "../components/PageHeader";
@@ -115,14 +116,13 @@ export function CompanyHomePage() {
       <PageHeader
         eyebrow={todayLabel}
         title={
-          sessionUser.company.segment === "climatization" &&
           sessionUser.company.logoDataUrl ? (
             <>
               Olá,{" "}
-              <img
-                alt={sessionUser.company.name}
+              <CompanyLogo
+                companyName={sessionUser.company.name}
                 className="company-greeting__logo"
-                src={sessionUser.company.logoDataUrl}
+                logoDataUrl={sessionUser.company.logoDataUrl}
               />
             </>
           ) : (
