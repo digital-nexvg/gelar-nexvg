@@ -167,7 +167,16 @@ export function FinancialPage() {
     setUpdatingId(entryId);
     setError("");
     try {
+      const paidAt = new Date().toISOString();
       await operationsApi.updateFinancialEntryStatus(entryId, "paid");
+      setSelectedDay(getLocalDateKey(new Date(paidAt)));
+      setEntries((currentEntries) =>
+        currentEntries.map((entry) =>
+          entry.id === entryId
+            ? { ...entry, status: "paid", paidAt }
+            : entry,
+        ),
+      );
       setRefreshVersion((version) => version + 1);
     } catch (requestError) {
       setError(getErrorMessage(requestError));

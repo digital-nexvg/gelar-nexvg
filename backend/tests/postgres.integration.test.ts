@@ -181,6 +181,18 @@ postgresDescribe("PostgreSQL tenant isolation", () => {
         },
       ],
     );
+    const paidAt = new Date().toISOString();
+    await repository.updateFinancialEntryStatus(
+      companies[0]!.id,
+      financialEntryId,
+      "paid",
+      paidAt,
+    );
+    expect(
+      (await repository.listFinancialEntries(companies[0]!.id)).find(
+        (entry) => entry.id === financialEntryId,
+      ),
+    ).toMatchObject({ status: "paid", paidAt });
     expect(await repository.listInventoryItems(companies[0]!.id)).toEqual([
       { ...automotiveStock, quantity: 18 },
     ]);
