@@ -480,10 +480,14 @@
 }
 
 .finance-daily-activity {
-  display: grid;
-  justify-items: start;
-  gap: 0.3rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
   font-size: 0.67rem;
+}
+
+.finance-table td {
+  white-space: nowrap;
 }
 
 .metric-card {
@@ -891,9 +895,9 @@
 }
 
 .finance-status-cell {
-  display: grid;
-  justify-items: start;
-  gap: 0.35rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
 }
 
 .finance-mark-paid {
@@ -916,15 +920,15 @@
 }
 
 .finance-service-date {
-  display: grid;
-  min-width: 10rem;
-  justify-items: start;
-  gap: 0.35rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .finance-service-date label {
-  display: grid;
-  gap: 0.2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
   color: #647782;
   font-size: 0.65rem;
 }
