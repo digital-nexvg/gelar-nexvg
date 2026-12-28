@@ -347,11 +347,9 @@ export function CustomersPage() {
               <h2 id="customer-history-title">
                 {isAesthetics ? "Histórico de procedimentos" : "Histórico de serviços"}
               </h2>
-              <p>
-                {isAesthetics
-                  ? "Consulte os procedimentos registrados para este cliente."
-                  : "Serviços são registrados quando a receita é marcada como paga. A OS é opcional."}
-              </p>
+              {isAesthetics ? (
+                <p>Consulte os procedimentos registrados para este cliente.</p>
+              ) : null}
             </div>
             <span className="panel__count">{history.length} registros</span>
           </div>

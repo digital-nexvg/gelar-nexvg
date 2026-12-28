@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useOutletContext } from "react-router-dom";
+import { EditFinanceEntryDialog } from "../../components/EditFinanceEntryDialog";
 import { MetricCard } from "../../components/MetricCard";
 import { PageHeader } from "../../components/PageHeader";
 import { SegmentedControl } from "../../components/SegmentedControl";
@@ -105,6 +106,7 @@ export function FinancialPage() {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const requestId = useRef(0);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [editingEntry, setEditingEntry] = useState<FinanceEntry | null>(null);
   const [editingServiceDateId, setEditingServiceDateId] = useState<string | null>(null);
   const [serviceDateDrafts, setServiceDateDrafts] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -369,6 +371,7 @@ export function FinancialPage() {
                 <th scope="col" className="data-table__numeric">
                   Valor
                 </th>
+                <th scope="col">Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -395,18 +398,28 @@ export function FinancialPage() {
                     {entry.kind === "expense" ? "− " : ""}
                     {currency.format(entry.amount)}
                   </td>
+                  <td>
+                    <button
+                      aria-label={`Editar ${entry.description}`}
+                      className="finance-mark-paid"
+                      onClick={() => setEditingEntry(entry)}
+                      type="button"
+                    >
+                      Editar
+                    </button>
+                  </td>
                 </tr>
               ))}
               {loading ? (
                 <tr>
-                  <td className="table-empty" colSpan={4}>
+                  <td className="table-empty" colSpan={5}>
                     Carregando transações...
                   </td>
                 </tr>
               ) : null}
               {!loading && dailyTransactions.length === 0 ? (
                 <tr>
-                  <td className="table-empty" colSpan={4}>
+                  <td className="table-empty" colSpan={5}>
                     Nenhuma transação cadastrada ou paga nesta data.
                   </td>
                 </tr>
@@ -514,6 +527,7 @@ export function FinancialPage() {
                 <th scope="col" className="data-table__numeric">
                   Valor
                 </th>
+                <th scope="col">Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -629,11 +643,21 @@ export function FinancialPage() {
                     {entry.kind === "expense" ? "− " : ""}
                     {currency.format(entry.amount)}
                   </td>
+                  <td>
+                    <button
+                      aria-label={`Editar ${entry.description}`}
+                      className="finance-mark-paid"
+                      onClick={() => setEditingEntry(entry)}
+                      type="button"
+                    >
+                      Editar
+                    </button>
+                  </td>
                 </tr>
               ))}
               {!loading && visibleEntries.length === 0 ? (
                 <tr>
-                  <td className="table-empty" colSpan={activeView === "cashflow" ? 7 : 6}>
+                  <td className="table-empty" colSpan={activeView === "cashflow" ? 8 : 7}>
                     {selectedMonth
                       ? "Nenhum lançamento neste filtro."
                       : "Selecione um mês para consultar os lançamentos."}
@@ -642,7 +666,7 @@ export function FinancialPage() {
               ) : null}
               {loading ? (
                 <tr>
-                  <td className="table-empty" colSpan={activeView === "cashflow" ? 7 : 6}>
+                  <td className="table-empty" colSpan={activeView === "cashflow" ? 8 : 7}>
                     Carregando lançamentos...
                   </td>
                 </tr>
@@ -654,6 +678,17 @@ export function FinancialPage() {
           Os lançamentos do mês selecionado permanecem disponíveis para consulta.
         </p>
       </section>
+      {editingEntry ? (
+        <EditFinanceEntryDialog
+          entry={editingEntry}
+          key={editingEntry.id}
+          onClose={() => setEditingEntry(null)}
+          onSaved={() => {
+            setEditingEntry(null);
+            setRefreshVersion((version) => version + 1);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

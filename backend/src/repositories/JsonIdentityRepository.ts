@@ -517,6 +517,81 @@ export class JsonIdentityRepository implements ApplicationRepository {
     });
   }
 
+  async updateFinancialEntry(
+    entry: FinancialEntry,
+    serviceHistory?: CustomerServiceHistory,
+  ) {
+    await this.mutate((store) => {
+      const index = store.financialEntries.findIndex(
+        (item) => item.id === entry.id && item.companyId === entry.companyId,
+      );
+      if (index < 0) {
+        throw new AppError(
+          404,
+          "FINANCIAL_ENTRY_NOT_FOUND",
+          "Lançamento financeiro não encontrado.",
+        );
+      }
+      store.financialEntries[index] = entry;
+      for (const material of store.serviceOrderMaterials) {
+        if (material.financialEntryId === entry.id) {
+          material.date = entry.dueDate;
+        }
+      }
+      store.customerServiceHistory = store.customerServiceHistory.filter(
+        (history) => history.financialEntryId !== entry.id,
+      );
+      if (serviceHistory) {
+        store.customerServiceHistory.push(serviceHistory);
+      }
+    });
+  }
+
+  async deleteFinancialEntry(companyId: string, entryId: string) {
+    await this.mutate((store) => {
+      const index = store.financialEntries.findIndex(
+        (item) => item.id === entryId && item.companyId === companyId,
+      );
+      if (index < 0) {
+        throw new AppError(
+          404,
+          "FINANCIAL_ENTRY_NOT_FOUND",
+          "Lançamento financeiro não encontrado.",
+        );
+      }
+      const materials = store.serviceOrderMaterials.filter(
+        (material) => material.financialEntryId === entryId,
+      );
+      for (const material of materials) {
+        const item = store.inventoryItems.find(
+          (record) =>
+            record.id === material.itemId && record.companyId === companyId,
+        );
+        if (!item) continue;
+        const order = store.serviceOrders.find(
+          (record) => record.id === material.serviceOrderId,
+        );
+        item.quantity = Number((item.quantity + material.quantity).toFixed(3));
+        store.inventoryMovements.push({
+          id: randomUUID(),
+          companyId,
+          itemId: item.id,
+          kind: "in",
+          quantity: material.quantity,
+          reference: `Estorno de material - ${order?.number ?? "lançamento excluído"}`,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      store.serviceOrderMaterials = store.serviceOrderMaterials.filter(
+        (material) => material.financialEntryId !== entryId,
+      );
+      store.customerServiceHistory = store.customerServiceHistory.filter(
+        (history) => history.financialEntryId !== entryId,
+      );
+      store.financialEntries.splice(index, 1);
+    });
+  }
+
   async updateFinancialEntryStatus(
     companyId: string,
     entryId: string,

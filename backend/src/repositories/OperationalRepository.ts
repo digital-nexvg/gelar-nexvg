@@ -26,6 +26,11 @@ export interface OperationalRepository {
     entry: FinancialEntry,
     materials: CreateServiceOrderMaterial[],
   ): Promise<void>;
+  updateFinancialEntry(
+    entry: FinancialEntry,
+    serviceHistory?: CustomerServiceHistory,
+  ): Promise<void>;
+  deleteFinancialEntry(companyId: string, entryId: string): Promise<void>;
   updateFinancialEntryStatus(
     companyId: string,
     entryId: string,

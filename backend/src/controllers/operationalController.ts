@@ -62,6 +62,27 @@ export function createOperationalController(service: OperationalService) {
       );
       response.status(201).json({ entry });
     },
+    updateFinancialEntry: async (
+      request: Request,
+      response: Parameters<RequestHandler>[1],
+    ) => {
+      const entry = await service.updateFinancialEntry(
+        getCompanyId(request),
+        routeId(request, "entryId"),
+        request.body,
+      );
+      response.json({ entry });
+    },
+    deleteFinancialEntry: async (
+      request: Request,
+      response: Parameters<RequestHandler>[1],
+    ) => {
+      await service.deleteFinancialEntry(
+        getCompanyId(request),
+        routeId(request, "entryId"),
+      );
+      response.status(204).end();
+    },
     updateFinancialStatus: async (
       request: Request,
       response: Parameters<RequestHandler>[1],

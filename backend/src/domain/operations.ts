@@ -143,6 +143,17 @@ export const createAutomotiveFinancialEntrySchema =
     },
   );
 
+export const updateFinancialEntrySchema = z.object({
+  customerId: uuidSchema.nullable().optional(),
+  counterparty: z.string().trim().max(120).optional().default(""),
+  description: z.string().trim().min(2).max(160),
+  category: z.enum(["service", "parts", "transport", "utilities", "other"]),
+  amount: z.number().positive().max(1_000_000_000),
+  dueDate: dateSchema,
+  serviceDate: dateSchema.nullable(),
+  paymentMethod: z.enum(["pix", "cash", "card", "transfer", "boleto"]).nullable(),
+}).strict();
+
 export const updateFinancialEntryServiceDateSchema = z.object({
   serviceDate: dateSchema,
 }).strict();
@@ -352,6 +363,7 @@ export type CreateCustomer = z.infer<typeof createCustomerSchema>;
 export type FinancialEntry = z.infer<typeof financialEntrySchema>;
 export type CustomerServiceHistory = z.infer<typeof customerServiceHistorySchema>;
 export type CreateFinancialEntry = z.infer<typeof createFinancialEntrySchema>;
+export type UpdateFinancialEntry = z.infer<typeof updateFinancialEntrySchema>;
 export type ServiceOrder = z.infer<typeof serviceOrderSchema>;
 export type CreateServiceOrder = z.infer<typeof createServiceOrderSchema>;
 export type Appointment = z.infer<typeof appointmentSchema>;

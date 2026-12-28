@@ -5,6 +5,7 @@ import type {
   CreateAppointment,
   CreateCustomer,
   CreateFinancialEntry,
+  UpdateFinancialEntry,
   CreateInventoryItem,
   CreateInventoryMovement,
   CreateServiceOrder,
@@ -149,6 +150,105 @@ export class OperationalService {
     );
     await this.repository.createFinancialEntry(entry, materials);
     return entry;
+  }
+
+  async updateFinancialEntry(
+    companyId: string,
+    entryId: string,
+    input: UpdateFinancialEntry,
+  ) {
+    const entry = await this.repository.findFinancialEntry(companyId, entryId);
+    if (!entry) {
+      throw new AppError(
+        404,
+        "FINANCIAL_ENTRY_NOT_FOUND",
+        "Lançamento financeiro não encontrado.",
+      );
+    }
+
+    let { customerId, counterparty } = entry;
+    if (entry.kind === "income") {
+      if (input.customerId && input.customerId !== entry.customerId) {
+        if (entry.serviceOrderId || entry.serviceOrder) {
+          throw new AppError(
+            409,
+            "SERVICE_ORDER_CUSTOMER_MISMATCH",
+            "Não é possível trocar o cliente de um lançamento vinculado a uma ordem de serviço.",
+          );
+        }
+        const customer = await this.repository.findCustomer(
+          companyId,
+          input.customerId,
+        );
+        if (!customer) {
+          throw new AppError(404, "CUSTOMER_NOT_FOUND", "Cliente não encontrado.");
+        }
+        customerId = customer.id;
+        counterparty = customer.name;
+      }
+    } else {
+      if (!input.counterparty) {
+        throw new AppError(400, "COUNTERPARTY_REQUIRED", "Informe o fornecedor.");
+      }
+      counterparty = input.counterparty;
+    }
+
+    const updatedEntry: FinancialEntry = {
+      ...entry,
+      customerId,
+      counterparty,
+      description: input.description,
+      category: input.category,
+      amount: input.amount,
+      dueDate: input.dueDate,
+      serviceDate: input.serviceDate,
+      paymentMethod: input.paymentMethod,
+    };
+
+    let serviceHistory: CustomerServiceHistory | undefined;
+    if (
+      updatedEntry.status === "paid" &&
+      updatedEntry.kind === "income" &&
+      updatedEntry.customerId
+    ) {
+      const order = updatedEntry.serviceOrderId
+        ? await this.repository.findServiceOrder(
+            companyId,
+            updatedEntry.serviceOrderId,
+          )
+        : updatedEntry.serviceOrder
+          ? (await this.repository.listServiceOrders(companyId)).find(
+              (candidate) =>
+                candidate.number === updatedEntry.serviceOrder &&
+                candidate.customerId === updatedEntry.customerId,
+            )
+          : undefined;
+      if (
+        order ||
+        (updatedEntry.category === "service" && updatedEntry.serviceDate)
+      ) {
+        const previous = (
+          await this.repository.listCustomerServiceHistory(
+            companyId,
+            entry.customerId ?? updatedEntry.customerId,
+          )
+        ).find((history) => history.financialEntryId === entry.id);
+        serviceHistory = createCustomerServiceHistory(
+          {
+            ...updatedEntry,
+            paidAt: updatedEntry.paidAt ?? previous?.paidAt ?? null,
+          },
+          order,
+        );
+      }
+    }
+
+    await this.repository.updateFinancialEntry(updatedEntry, serviceHistory);
+    return updatedEntry;
+  }
+
+  async deleteFinancialEntry(companyId: string, entryId: string) {
+    await this.repository.deleteFinancialEntry(companyId, entryId);
   }
 
   async updateFinancialEntryStatus(

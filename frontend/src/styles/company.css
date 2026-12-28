@@ -953,6 +953,73 @@
   font-size: 0.65rem;
 }
 
+.finance-edit-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  border: 1px solid var(--company-line);
+  border-radius: 0.8rem;
+}
+
+.finance-edit-dialog::backdrop {
+  background: rgb(20 44 56 / 45%);
+}
+
+.finance-edit-dialog form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+}
+
+.finance-edit-dialog h2,
+.finance-edit-dialog .module-request-error,
+.finance-edit-dialog__actions {
+  grid-column: 1 / -1;
+}
+
+.finance-edit-dialog h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.finance-edit-dialog label {
+  display: grid;
+  gap: 0.25rem;
+  color: #647782;
+  font-size: 0.72rem;
+}
+
+.finance-edit-dialog input,
+.finance-edit-dialog select {
+  width: 100%;
+  min-height: 2.3rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid #dce5e9;
+  border-radius: 0.4rem;
+  color: #344a59;
+  background: #fff;
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.finance-edit-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.finance-edit-dialog__delete {
+  margin-right: auto;
+  padding: 0 0.5rem;
+  border: 0;
+  color: #b0453a;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
 .panel__footnote {
   margin: 0;
   padding: 0.8rem 1.25rem;

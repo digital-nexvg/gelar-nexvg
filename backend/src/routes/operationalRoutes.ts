@@ -10,6 +10,7 @@ import {
   createInventoryItemSchema,
   createInventoryMovementSchema,
   createServiceOrderSchema,
+  updateFinancialEntrySchema,
   updateFinancialStatusSchema,
   updateFinancialEntryServiceDateSchema,
   updateServiceOrderStatusSchema,
@@ -50,6 +51,15 @@ export function createOperationalRouter(operationalService: OperationalService) 
         : createFinancialEntrySchema;
     }),
     controller.createFinancialEntry,
+  );
+  router.patch(
+    "/financial-entries/:entryId",
+    validateBody(updateFinancialEntrySchema),
+    controller.updateFinancialEntry,
+  );
+  router.delete(
+    "/financial-entries/:entryId",
+    controller.deleteFinancialEntry,
   );
   router.patch(
     "/financial-entries/:entryId/status",

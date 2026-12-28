@@ -569,6 +569,48 @@ describe("authentication and company access", () => {
       .expect(200);
     expect(unchangedServiceHistory.body.history).toHaveLength(1);
 
+    const editPayload = {
+      description: "Aplicação de película editada",
+      category: "service",
+      amount: 450,
+      dueDate: today,
+      serviceDate: today,
+      paymentMethod: "pix",
+    };
+    const edited = await clientAgent
+      .patch(`/api/v1/client/financial-entries/${financialEntry.body.entry.id}`)
+      .send(editPayload)
+      .expect(200);
+    expect(edited.body.entry).toMatchObject({ amount: 450, status: "paid", paidAt });
+    const editedHistory = await clientAgent
+      .get(`/api/v1/client/customers/${createdCustomer.body.customer.id}/service-history`)
+      .expect(200);
+    expect(editedHistory.body.history).toMatchObject([
+      { description: "Aplicação de película editada", amount: 450, paidAt },
+    ]);
+
+    const disposable = await clientAgent
+      .post("/api/v1/client/financial-entries")
+      .send({
+        counterparty: "Fornecedor temporário",
+        description: "Despesa para excluir",
+        kind: "expense",
+        category: "other",
+        amount: 10,
+        dueDate: today,
+      })
+      .expect(201);
+    await clientAgent
+      .delete(`/api/v1/client/financial-entries/${disposable.body.entry.id}`)
+      .expect(204);
+    await clientAgent
+      .delete(`/api/v1/client/financial-entries/${disposable.body.entry.id}`)
+      .expect(404);
+    await clientAgent
+      .patch(`/api/v1/client/financial-entries/${financialEntry.body.entry.id}`)
+      .send({ ...editPayload, description: "Aplicação de película", amount: 400 })
+      .expect(200);
+
     const serviceWithoutOrder = await clientAgent
       .post("/api/v1/client/financial-entries")
       .send({
@@ -699,6 +741,28 @@ describe("authentication and company access", () => {
       .get("/api/v1/client/inventory/items")
       .expect(200);
     expect(unchangedInventory.body.items[0].quantity).toBe(18);
+
+    const entryWithMaterial = await clientAgent
+      .post("/api/v1/client/financial-entries")
+      .send({
+        customerId: createdCustomer.body.customer.id,
+        description: "Lançamento com material a excluir",
+        kind: "income",
+        category: "service",
+        amount: 100,
+        dueDate: today,
+        serviceDate: today,
+        serviceOrderId: serviceOrder.body.order.id,
+        materials: [{ itemId: inventoryItem.body.item.id, quantity: 3 }],
+      })
+      .expect(201);
+    await clientAgent
+      .delete(`/api/v1/client/financial-entries/${entryWithMaterial.body.entry.id}`)
+      .expect(204);
+    const restockedInventory = await clientAgent
+      .get("/api/v1/client/inventory/items")
+      .expect(200);
+    expect(restockedInventory.body.items[0].quantity).toBe(18);
 
     const previousMonth = new Date();
     previousMonth.setUTCDate(1);

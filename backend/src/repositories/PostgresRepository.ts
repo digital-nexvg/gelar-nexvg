@@ -805,6 +805,112 @@ export class PostgresRepository implements ApplicationRepository {
     });
   }
 
+  async updateFinancialEntry(
+    entry: FinancialEntry,
+    serviceHistory?: CustomerServiceHistory,
+  ) {
+    const pool = await this.tenantPool(entry.companyId);
+    await withTransaction(pool, async (client) => {
+      if (entry.customerId) {
+        await ensureCustomerExists(client, entry.customerId);
+      }
+      const result = await client.query(
+        `UPDATE financial_entries
+         SET customer_id = $2, counterparty = $3, description = $4,
+             category = $5, amount = $6, due_date = $7, service_date = $8,
+             payment_method = $9
+         WHERE id = $1`,
+        [
+          entry.id,
+          entry.customerId,
+          entry.counterparty,
+          entry.description,
+          entry.category,
+          entry.amount,
+          entry.dueDate,
+          entry.serviceDate,
+          entry.paymentMethod,
+        ],
+      );
+      if (result.rowCount === 0) {
+        throw new AppError(
+          404,
+          "FINANCIAL_ENTRY_NOT_FOUND",
+          "Lançamento financeiro não encontrado.",
+        );
+      }
+      await client.query(
+        "UPDATE service_order_materials SET date = $2 WHERE financial_entry_id = $1",
+        [entry.id, entry.dueDate],
+      );
+      await client.query(
+        "DELETE FROM customer_service_history WHERE financial_entry_id = $1",
+        [entry.id],
+      );
+      if (serviceHistory) {
+        await insertCustomerServiceHistory(client, serviceHistory);
+      }
+    });
+  }
+
+  async deleteFinancialEntry(companyId: string, entryId: string) {
+    const pool = await this.tenantPool(companyId);
+    await withTransaction(pool, async (client) => {
+      const existing = await client.query(
+        "SELECT id FROM financial_entries WHERE id = $1 FOR UPDATE",
+        [entryId],
+      );
+      if (existing.rowCount === 0) {
+        throw new AppError(
+          404,
+          "FINANCIAL_ENTRY_NOT_FOUND",
+          "Lançamento financeiro não encontrado.",
+        );
+      }
+      const materials = await client.query<{
+        item_id: string;
+        quantity: string;
+        number: string;
+      }>(
+        `SELECT material.item_id, material.quantity::text AS quantity,
+                service_order.number
+         FROM service_order_materials AS material
+         JOIN service_orders AS service_order
+           ON service_order.id = material.service_order_id
+         WHERE material.financial_entry_id = $1
+         ORDER BY material.item_id`,
+        [entryId],
+      );
+      for (const material of materials.rows) {
+        const quantity = Number(material.quantity);
+        await client.query(
+          "UPDATE inventory_items SET quantity = quantity + $2 WHERE id = $1",
+          [material.item_id, quantity],
+        );
+        await insertInventoryMovement(client, {
+          id: randomUUID(),
+          companyId,
+          itemId: material.item_id,
+          kind: "in",
+          quantity,
+          reference: `Estorno de material - ${material.number}`,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      await client.query(
+        "DELETE FROM service_order_materials WHERE financial_entry_id = $1",
+        [entryId],
+      );
+      await client.query(
+        "DELETE FROM customer_service_history WHERE financial_entry_id = $1",
+        [entryId],
+      );
+      await client.query("DELETE FROM financial_entries WHERE id = $1", [
+        entryId,
+      ]);
+    });
+  }
+
   async updateFinancialEntryStatus(
     companyId: string,
     entryId: string,

@@ -71,6 +71,18 @@ export type FinanceEntryInput = Omit<
   materials?: Array<{ itemId: string; quantity: number }>;
 };
 
+export type FinanceEntryUpdate = Pick<
+  FinanceEntry,
+  | "customerId"
+  | "counterparty"
+  | "description"
+  | "category"
+  | "amount"
+  | "dueDate"
+  | "serviceDate"
+  | "paymentMethod"
+>;
+
 export type ServiceOrder = {
   id: string;
   number: string;
@@ -253,6 +265,18 @@ export const operationsApi = {
       { method: "POST", ...jsonBody(input) },
     );
     return response.entry;
+  },
+  async updateFinancialEntry(id: string, input: FinanceEntryUpdate) {
+    const response = await apiRequest<{ entry: FinanceEntry }>(
+      `/client/financial-entries/${id}`,
+      { method: "PATCH", ...jsonBody(input) },
+    );
+    return response.entry;
+  },
+  deleteFinancialEntry(id: string) {
+    return apiRequest<void>(`/client/financial-entries/${id}`, {
+      method: "DELETE",
+    });
   },
   async updateFinancialEntryStatus(id: string, status: "pending" | "paid") {
     const response = await apiRequest<{ paidAt: string | null }>(
